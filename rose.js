@@ -331,12 +331,12 @@ function sculptPetal(u, v, layer, openT) {
       float crispFresnel = pow(1.0 - ndv, 3.6);
       float topLight = 0.56 + 0.44 * clamp(N.y * 0.7 + 0.5, 0.0, 1.0);
 
-      float sideDist = 1.0 - abs(u);
+      float sideDist = (1.0 - abs(u)) * (0.42 + 0.46 * (1.0 - pow(max(0.0, (v - 0.66) / 0.34), 2.1)));
       float topDist = 1.0 - v;
-      float edgeDist = min(sideDist * 0.88, topDist * 1.35);
-      float edgeCore = smoothstep(0.042, 0.0, edgeDist);
-      float edgeHalo = smoothstep(0.18, 0.0, edgeDist);
-      float rimBand = smoothstep(0.13, 0.0, edgeDist);
+      float edgeDist = min(sideDist, topDist * 1.25);
+      float edgeCore = smoothstep(0.028, 0.0, edgeDist);
+      float edgeHalo = smoothstep(0.15, 0.0, edgeDist);
+      float rimBand = smoothstep(0.11, 0.0, edgeDist) * smoothstep(0.22, 0.62, v);
 
       float depthAO = mix(0.10, 1.0, smoothstep(0.0, 0.56, v)) * mix(0.42, 1.0, uLayer);
       vec3 velvetAbyss = uCoreColor * 0.07;
@@ -349,10 +349,14 @@ function sculptPetal(u, v, layer, openT) {
       vec3 bodyCol = mix(uCoreColor * 0.48, uMidColor * (0.76 + 0.24 * wrapKey), smoothstep(0.14, 0.84, v)) * petalVeins;
       vec3 baseCol = mix(velvetAbyss, bodyCol, smoothstep(0.04, 0.58, v)) * depthAO * topLight;
 
-      vec2 texCoord = vec2(u * 0.48 + 0.5, v);
-      vec4 glyphSample = texture2D(uPetalTex, texCoord, -0.58);
-      float glyphMask = smoothstep(0.16, 0.68, glyphSample.a);
-      float textFade = smoothstep(0.02, 0.08, v) * smoothstep(0.995, 0.96, v) * smoothstep(0.995, 0.94, abs(u));
+      float claw = smoothstep(0.0, 0.22, v);
+      float tipRound = pow(max(0.001, 1.0 - pow(max(0.0, (v - 0.66) / 0.34), 2.1)), 0.48);
+      float wProf = max(0.06, (0.14 + 0.86 * claw) * tipRound);
+      float uScale = mix(0.24, 1.0, wProf);
+      vec2 texCoord = vec2(u * uScale * 0.48 + 0.5, v);
+      vec4 glyphSample = texture2D(uPetalTex, texCoord, -0.95);
+      float glyphMask = smoothstep(0.22, 0.64, glyphSample.a);
+      float textFade = smoothstep(0.03, 0.09, v) * smoothstep(0.985, 0.94, v) * smoothstep(0.985, 0.92, abs(u));
       float finalGlyph = glyphMask * textFade;
 
       vec3 rawCol = glyphSample.rgb / max(0.08, glyphSample.a);
@@ -361,40 +365,43 @@ function sculptPetal(u, v, layer, openT) {
       vec3 pinkTxt = mix(vec3(1.0, 0.36, 0.68), mix(uMidColor, uRimColor, 0.62), 0.30) * 0.94;
       vec3 glyphColor = mix(whiteTxt, pinkTxt, pinkAmt);
 
-      // Key/fill lighting sheen and rim glints
+      // Soft satin velvet sheen and crisp pinpoint rim glints
       vec3 H1 = normalize(L1 + V);
       vec3 H2 = normalize(L2 + V);
-      float silkShine = pow(max(dot(N, H1), 0.0), 24.0) * 0.62 + pow(max(dot(N, H2), 0.0), 16.0) * 0.38;
+      float satinSheen = pow(max(dot(N, H1), 0.0), 14.0) * 0.22 + pow(max(dot(N, H2), 0.0), 12.0) * 0.14;
 
       float sparkleStar = 0.0;
       if (rimBand > 0.005) {
-        vec2 gA = vec2(u * 26.0 + uLayer * 5.3, v * 34.0);
+        vec2 spUV = vec2(u * wProf, v);
+        vec2 gA = vec2(spUV.x * 72.0 + uLayer * 5.3, spUV.y * 88.0);
         vec2 idA = floor(gA);
         vec2 fA = fract(gA) - 0.5;
         float hA = fract(sin(dot(idA, vec2(127.1, 311.7)) + uLayer * 73.1) * 43758.5453);
         float hA2 = fract(hA * 19.37 + 0.13);
-        float dotA = smoothstep(0.22, 0.025, length(fA - vec2(hA - 0.5, hA2 - 0.5) * 0.42));
-        vec3 facetNA = normalize(N + vec3(hA - 0.5, hA2 - 0.5, 0.25 * (hA - 0.5)) * 0.68);
-        float specA = pow(max(dot(facetNA, H1), 0.0), 34.0) * 1.15 + pow(max(dot(facetNA, H2), 0.0), 30.0) * 0.95;
+        float dotA = smoothstep(0.13, 0.015, length(fA - vec2(hA - 0.5, hA2 - 0.5) * 0.44));
+        vec3 facetNA = normalize(N + vec3(hA - 0.5, hA2 - 0.5, 0.22 * (hA - 0.5)) * 0.52);
+        float specA = pow(max(dot(facetNA, H1), 0.0), 64.0) * 1.15 + pow(max(dot(facetNA, H2), 0.0), 56.0) * 0.90;
 
-        vec2 gB = vec2(u * 42.0 - uLayer * 7.1, v * 52.0);
+        vec2 gB = vec2(spUV.x * 118.0 - uLayer * 7.1, spUV.y * 142.0);
         vec2 idB = floor(gB);
         vec2 fB = fract(gB) - 0.5;
         float hB = fract(sin(dot(idB, vec2(269.5, 183.3)) + uLayer * 41.9) * 19283.4127);
         float hB2 = fract(hB * 23.11 + 0.27);
-        float dotB = smoothstep(0.20, 0.02, length(fB - vec2(hB - 0.5, hB2 - 0.5) * 0.44));
-        vec3 facetNB = normalize(N + vec3(hB - 0.5, hB2 - 0.5, 0.25 * (hB - 0.5)) * 0.72);
-        float specB = pow(max(dot(facetNB, H1), 0.0), 40.0) + pow(max(dot(facetNB, H2), 0.0), 36.0);
+        float dotB = smoothstep(0.12, 0.012, length(fB - vec2(hB - 0.5, hB2 - 0.5) * 0.44));
+        vec3 facetNB = normalize(N + vec3(hB - 0.5, hB2 - 0.5, 0.22 * (hB - 0.5)) * 0.56);
+        float specB = pow(max(dot(facetNB, H1), 0.0), 72.0) + pow(max(dot(facetNB, H2), 0.0), 64.0);
 
-        sparkleStar = (dotA * step(0.45, hA) * specA + dotB * step(0.55, hB) * specB) * rimBand;
+        sparkleStar = (dotA * step(0.76, hA) * specA + dotB * step(0.80, hB) * specB) * rimBand;
       }
-      float edgeSheen = edgeCore * (0.45 + 0.75 * max(dot(N, H1), dot(N, H2)) + crispFresnel * 0.55);
-      vec3 diamondCol = mix(uRimColor, vec3(1.0), 0.92);
+      float edgeSheen = edgeCore * (0.28 + 0.45 * max(dot(N, H1), dot(N, H2)) + crispFresnel * 0.35);
+      vec3 satinTint = mix(uMidColor, uRimColor, 0.65);
+      vec3 diamondCol = mix(uRimColor, vec3(1.0), 0.88);
 
       vec3 surfaceCol = baseCol
-        + uMidColor * (fresnel * 0.34 + backGlow)
-        + uRimColor * (edgeHalo * 0.26 + edgeCore * 1.05 + crispFresnel * 0.36)
-        + diamondCol * (sparkleStar * 2.10 + silkShine * 0.26 + edgeSheen * 0.50);
+        + uMidColor * (fresnel * 0.30 + backGlow)
+        + satinTint * satinSheen
+        + uRimColor * (edgeHalo * 0.16 + edgeCore * 0.52 + crispFresnel * 0.28)
+        + diamondCol * (sparkleStar * 1.15 + edgeSheen * 0.28);
 
       vec3 finalCol = mix(surfaceCol, glyphColor, finalGlyph * 0.96);
       float baseDepthFade = mix(0.94, 1.0, smoothstep(0.02, 0.32, v));
@@ -502,7 +509,7 @@ function sculptPetal(u, v, layer, openT) {
       float edgeContrast = clamp((abs(sN.a - sS.a) + abs(sE.a - sW.a) + length(sN.rgb - sS.rgb) * 0.45 + length(sE.rgb - sW.rgb) * 0.45) * 0.85, 0.0, 0.55);
       sc = mix(sc, avg4, edgeContrast);
 
-      vec3 bl = texture2D(uBloom, vUV).rgb * 0.82;
+      vec3 bl = texture2D(uBloom, vUV).rgb * 0.58;
       vec3 hdr = sc.rgb + bl;
       vec3 col = (hdr * (2.51 * hdr + 0.03)) / (hdr * (2.43 * hdr + 0.59) + 0.14);
       vec2 vd = vUV - 0.5;
@@ -575,7 +582,7 @@ function sculptPetal(u, v, layer, openT) {
       const fontSize = lerp(24, 19, rf);
       g.font = `700 ${fontSize.toFixed(0)}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
 
-      const archAmp = lerp(64, 22, rf);
+      const archAmp = lerp(36, 14, rf);
       let x = -80 - (r % 3) * 90;
 
       while (x < 2140) {
