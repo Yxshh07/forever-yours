@@ -129,11 +129,15 @@ function sculptPetal(u, v, layer, openT) {
   return [Math.cos(theta) * rSpine, ySpine, Math.sin(theta) * rSpine];
 }`;
 
+  const isMobile =
+    (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches) ||
+    /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
   const canvas = document.getElementById("scene");
   const gl = canvas.getContext("webgl", {
     alpha: true,
     premultipliedAlpha: true,
-    antialias: true,
+    antialias: false,
     powerPreference: "high-performance"
   });
 
@@ -279,14 +283,25 @@ function sculptPetal(u, v, layer, openT) {
     attribute vec3 aNorm;
     attribute vec2 aUV;
     uniform mat4 uVP;
+    uniform float uTime;
+    uniform float uLayer;
+    uniform float uBreath;
     varying vec3 vWorldPos;
     varying vec3 vNorm;
     varying vec2 vUV;
     void main() {
-      vWorldPos = aPos;
+      vec3 pos = aPos;
+      if (uBreath > 0.001) {
+        float rLen = length(pos.xz);
+        if (rLen > 0.0001) {
+          float sway = sin(uTime * 1.15 + uLayer * 12.0 + aUV.y * 2.0) * 0.0038 * aUV.y * uBreath;
+          pos.xz += (pos.xz / rLen) * sway;
+        }
+      }
+      vWorldPos = pos;
       vNorm = normalize(aNorm);
       vUV = aUV;
-      gl_Position = uVP * vec4(aPos, 1.0);
+      gl_Position = uVP * vec4(pos, 1.0);
     }
   `;
 
@@ -329,7 +344,7 @@ function sculptPetal(u, v, layer, openT) {
       vec3 baseCol = mix(velvetAbyss, bodyCol, smoothstep(0.04, 0.58, v)) * depthAO * topLight;
 
       vec2 texCoord = vec2(u * 0.48 + 0.5, v);
-      vec4 glyphSample = texture2D(uPetalTex, texCoord, -0.8);
+      vec4 glyphSample = texture2D(uPetalTex, texCoord, -0.35);
       float glyphMask = smoothstep(0.16, 0.68, glyphSample.a);
       float textFade = smoothstep(0.02, 0.08, v) * smoothstep(0.995, 0.96, v) * smoothstep(0.995, 0.94, abs(u));
       float finalGlyph = glyphMask * textFade;
@@ -347,25 +362,28 @@ function sculptPetal(u, v, layer, openT) {
       vec3 H2 = normalize(L2 + V);
       float silkShine = pow(max(dot(N, H1), 0.0), 22.0) * 0.62 + pow(max(dot(N, H2), 0.0), 16.0) * 0.38;
 
-      vec2 gA = vec2(u * 26.0 + uLayer * 5.3, v * 34.0);
-      vec2 idA = floor(gA);
-      vec2 fA = fract(gA) - 0.5;
-      float hA = fract(sin(dot(idA, vec2(127.1, 311.7)) + uLayer * 73.1) * 43758.5453);
-      float hA2 = fract(hA * 19.37 + 0.13);
-      float dotA = smoothstep(0.24, 0.03, length(fA - vec2(hA - 0.5, hA2 - 0.5) * 0.42));
-      vec3 facetNA = normalize(N + vec3(hA - 0.5, hA2 - 0.5, 0.25 * (hA - 0.5)) * 0.68);
-      float specA = pow(max(dot(facetNA, H1), 0.0), 34.0) * 1.15 + pow(max(dot(facetNA, H2), 0.0), 30.0) * 0.95;
+      float sparkleStar = 0.0;
+      if (rimBand > 0.005) {
+        vec2 gA = vec2(u * 26.0 + uLayer * 5.3, v * 34.0);
+        vec2 idA = floor(gA);
+        vec2 fA = fract(gA) - 0.5;
+        float hA = fract(sin(dot(idA, vec2(127.1, 311.7)) + uLayer * 73.1) * 43758.5453);
+        float hA2 = fract(hA * 19.37 + 0.13);
+        float dotA = smoothstep(0.24, 0.03, length(fA - vec2(hA - 0.5, hA2 - 0.5) * 0.42));
+        vec3 facetNA = normalize(N + vec3(hA - 0.5, hA2 - 0.5, 0.25 * (hA - 0.5)) * 0.68);
+        float specA = pow(max(dot(facetNA, H1), 0.0), 34.0) * 1.15 + pow(max(dot(facetNA, H2), 0.0), 30.0) * 0.95;
 
-      vec2 gB = vec2(u * 42.0 - uLayer * 7.1, v * 52.0);
-      vec2 idB = floor(gB);
-      vec2 fB = fract(gB) - 0.5;
-      float hB = fract(sin(dot(idB, vec2(269.5, 183.3)) + uLayer * 41.9) * 19283.4127);
-      float hB2 = fract(hB * 23.11 + 0.27);
-      float dotB = smoothstep(0.22, 0.02, length(fB - vec2(hB - 0.5, hB2 - 0.5) * 0.44));
-      vec3 facetNB = normalize(N + vec3(hB - 0.5, hB2 - 0.5, 0.25 * (hB - 0.5)) * 0.72);
-      float specB = pow(max(dot(facetNB, H1), 0.0), 40.0) + pow(max(dot(facetNB, H2), 0.0), 36.0);
+        vec2 gB = vec2(u * 42.0 - uLayer * 7.1, v * 52.0);
+        vec2 idB = floor(gB);
+        vec2 fB = fract(gB) - 0.5;
+        float hB = fract(sin(dot(idB, vec2(269.5, 183.3)) + uLayer * 41.9) * 19283.4127);
+        float hB2 = fract(hB * 23.11 + 0.27);
+        float dotB = smoothstep(0.22, 0.02, length(fB - vec2(hB - 0.5, hB2 - 0.5) * 0.44));
+        vec3 facetNB = normalize(N + vec3(hB - 0.5, hB2 - 0.5, 0.25 * (hB - 0.5)) * 0.72);
+        float specB = pow(max(dot(facetNB, H1), 0.0), 40.0) + pow(max(dot(facetNB, H2), 0.0), 36.0);
 
-      float sparkleStar = (dotA * step(0.45, hA) * specA + dotB * step(0.55, hB) * specB) * rimBand;
+        sparkleStar = (dotA * step(0.45, hA) * specA + dotB * step(0.55, hB) * specB) * rimBand;
+      }
       float edgeSheen = edgeCore * (0.45 + 0.75 * max(dot(N, H1), dot(N, H2)) + crispFresnel * 0.55);
       vec3 diamondCol = mix(uRimColor, vec3(1.0), 0.92);
 
@@ -485,6 +503,25 @@ function sculptPetal(u, v, layer, openT) {
   const blurProg = createProgram(QUAD_VS, BLUR_FS);
   const compProg = createProgram(QUAD_VS, COMPOSITE_FS);
 
+  const P_LOC = {
+    uVP: gl.getUniformLocation(petalProg, "uVP"),
+    uCamPos: gl.getUniformLocation(petalProg, "uCamPos"),
+    uCoreColor: gl.getUniformLocation(petalProg, "uCoreColor"),
+    uMidColor: gl.getUniformLocation(petalProg, "uMidColor"),
+    uRimColor: gl.getUniformLocation(petalProg, "uRimColor"),
+    uTime: gl.getUniformLocation(petalProg, "uTime"),
+    uLayer: gl.getUniformLocation(petalProg, "uLayer"),
+    uOpacity: gl.getUniformLocation(petalProg, "uOpacity"),
+    uBreath: gl.getUniformLocation(petalProg, "uBreath"),
+    uPetalTex: gl.getUniformLocation(petalProg, "uPetalTex"),
+    aPos: gl.getAttribLocation(petalProg, "aPos"),
+    aNorm: gl.getAttribLocation(petalProg, "aNorm"),
+    aUV: gl.getAttribLocation(petalProg, "aUV")
+  };
+  const BRIGHT_LOC = { uTex: gl.getUniformLocation(brightProg, "uTex") };
+  const BLUR_LOC = { uTex: gl.getUniformLocation(blurProg, "uTex"), uDir: gl.getUniformLocation(blurProg, "uDir") };
+  const COMP_LOC = { uScene: gl.getUniformLocation(compProg, "uScene"), uBloom: gl.getUniformLocation(compProg, "uBloom") };
+
   const quadBuf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -557,7 +594,7 @@ function sculptPetal(u, v, layer, openT) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     if (anisoExt) {
       const maxA = gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
-      gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxA));
+      gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(isMobile ? 4 : 8, maxA));
     }
     petalTextures.push({ tex, sampleLangs });
   }
@@ -586,7 +623,7 @@ function sculptPetal(u, v, layer, openT) {
 
   let sceneFBO = null, bloomFBO_A = null, bloomFBO_B = null, viewW = 0, viewH = 0, dpr = 1, lastPw = 0, lastPh = 0;
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 2);
     viewW = window.innerWidth;
     viewH = window.innerHeight;
     const pw = Math.max(2, Math.floor(viewW * dpr));
@@ -607,8 +644,9 @@ function sculptPetal(u, v, layer, openT) {
       }
     });
     sceneFBO = createFBO(pw, ph);
-    const bw = Math.max(2, Math.floor(pw * 0.25));
-    const bh = Math.max(2, Math.floor(ph * 0.25));
+    const bloomScale = isMobile ? 0.18 : 0.25;
+    const bw = Math.max(2, Math.floor(pw * bloomScale));
+    const bh = Math.max(2, Math.floor(ph * bloomScale));
     bloomFBO_A = createFBO(bw, bh);
     bloomFBO_B = createFBO(bw, bh);
   }
@@ -652,11 +690,11 @@ function sculptPetal(u, v, layer, openT) {
       bloomEnd: 0.68 + (1 - layer) * 0.24,
       posArr: new Float32Array(vertCount * 3), normArr: new Float32Array(vertCount * 3),
       posBuf: gl.createBuffer(), normBuf: gl.createBuffer(), uvBuf,
-      centerX: 0, centerY: 0, centerZ: 0, distSq: 0, hitX: 0, hitY: 0, hitR: 0, opacity: 0
+      centerX: 0, centerY: 0, centerZ: 0, distSq: 0, hitX: 0, hitY: 0, hitR: 0, opacity: 0, lastOpenT: -1, openT: 0
     });
   }
 
-  function updatePetalGeometry(p, openT, time) {
+  function updatePetalGeometry(p, openT) {
     const cosPhi = Math.cos(p.phi), sinPhi = Math.sin(p.phi), pos = p.posArr, norm = p.normArr;
     const flare = lerp(p.budFlare, p.openFlare, openT), curHeight = lerp(p.budHeight, p.height, openT);
     let idx = 0, sumX = 0, sumY = 0, sumZ = 0;
@@ -673,8 +711,7 @@ function sculptPetal(u, v, layer, openT) {
         const cornerReflex = Math.pow(Math.abs(u), 2.3) * Math.pow(v, 1.6) * flare * p.reflex * 0.22;
         const centerFold = Math.exp(-u * u * 8.0) * Math.pow(v, 2.4) * 0.04;
         const rimWave = Math.sin(u * 3.6 + p.seed) * 0.015 * Math.pow(Math.max(0, (v - 0.70) / 0.30), 1.6) * openT;
-        const breath = Math.sin(time * 1.15 + p.seed + v * 2.0) * 0.005 * v * openT;
-        const rad = Math.max(minRad, rSpine - shellCup + cornerReflex + breath);
+        const rad = Math.max(minRad, rSpine - shellCup + cornerReflex);
         const wx = Math.cos(theta) * rad, wz = Math.sin(theta) * rad, wy = ySpine + rimWave - cornerReflex * 0.40 + centerFold;
         pos[idx] = wx; pos[idx + 1] = wy; pos[idx + 2] = wz; idx += 3;
         if (r === 14 && c === 11) { sumX = wx; sumY = wy; sumZ = wz; }
@@ -693,8 +730,8 @@ function sculptPetal(u, v, layer, openT) {
         else { norm[oi] = cosPhi; norm[oi + 1] = 0.35; norm[oi + 2] = sinPhi; }
       }
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf); gl.bufferData(gl.ARRAY_BUFFER, norm, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf); gl.bufferData(gl.ARRAY_BUFFER, norm, gl.STATIC_DRAW);
   }
 
   function stemCurveAt(v, growT) {
@@ -765,9 +802,10 @@ function sculptPetal(u, v, layer, openT) {
     return { pos: new Float32Array(pos), norm: new Float32Array(norm), uv: new Float32Array(uvs), idx: new Uint16Array(idx) };
   }
 
-  const mkBuf = () => ({ posBuf: gl.createBuffer(), normBuf: gl.createBuffer(), uvBuf: gl.createBuffer(), idxBuf: gl.createBuffer() });
+  const mkBuf = () => ({ posBuf: gl.createBuffer(), normBuf: gl.createBuffer(), uvBuf: gl.createBuffer(), idxBuf: gl.createBuffer(), count: 0, key: -1 });
   function uploadAndDrawBotany(m, d, vp, camPos, glowCol, coreCol, mode, opacity) {
-    if (!d.idx.length) return;
+    if (d) m.count = d.idx.length;
+    if (!m.count) return;
     gl.useProgram(botanyProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(botanyProg, "uVP"), false, vp);
     gl.uniform3fv(gl.getUniformLocation(botanyProg, "uCamPos"), camPos);
@@ -776,23 +814,23 @@ function sculptPetal(u, v, layer, openT) {
     gl.uniform1f(gl.getUniformLocation(botanyProg, "uMode"), mode);
     gl.uniform1f(gl.getUniformLocation(botanyProg, "uOpacity"), opacity);
     const lP = gl.getAttribLocation(botanyProg, "aPos"), lN = gl.getAttribLocation(botanyProg, "aNorm"), lU = gl.getAttribLocation(botanyProg, "aUV");
-    gl.bindBuffer(gl.ARRAY_BUFFER, m.posBuf); gl.bufferData(gl.ARRAY_BUFFER, d.pos, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(lP); gl.vertexAttribPointer(lP, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, m.normBuf); gl.bufferData(gl.ARRAY_BUFFER, d.norm, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(lN); gl.vertexAttribPointer(lN, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, m.uvBuf); gl.bufferData(gl.ARRAY_BUFFER, d.uv, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(lU); gl.vertexAttribPointer(lU, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.idxBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, d.idx, gl.DYNAMIC_DRAW);
-    gl.drawElements(gl.TRIANGLES, d.idx.length, gl.UNSIGNED_SHORT, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.posBuf); if (d) gl.bufferData(gl.ARRAY_BUFFER, d.pos, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(lP); gl.vertexAttribPointer(lP, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.normBuf); if (d) gl.bufferData(gl.ARRAY_BUFFER, d.norm, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(lN); gl.vertexAttribPointer(lN, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.uvBuf); if (d) gl.bufferData(gl.ARRAY_BUFFER, d.uv, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(lU); gl.vertexAttribPointer(lU, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.idxBuf); if (d) gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, d.idx, gl.DYNAMIC_DRAW);
+    gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
   }
   const stemMeshBuf = mkBuf(), thornsMeshBuf = mkBuf(), calyxMeshBuf = mkBuf(), leafMeshBufs = [mkBuf(), mkBuf(), mkBuf(), mkBuf()];
 
   let paletteKey = "neonpink", autoCam = true, autoSpin = true, showCode = false, progress = 0;
   const DURATION_SEC = 18.28;
-  let clockTime = 0, lastFrameMs = performance.now(), yaw = 0.32, pitch = 0.42, manualZoom = 1.0;
-  let dragging = false, lastPx = 0, lastPy = 0, pointerX = -9999, pointerY = -9999, pointerActive = false, lastHoverPetal = -1, lastCodeChars = -1;
+  let clockTime = 0, lastFrameMs = performance.now(), yaw = 0.32, pitch = 0.42, manualZoom = 1.0, yawVel = 0, pitchVel = 0;
+  let dragging = false, lastPx = 0, lastPy = 0, lastMoveMs = 0, pointerX = -9999, pointerY = -9999, pointerActive = false, lastHoverPetal = -1, lastCodeChars = -1;
   let lastActiveLyric = -1;
   let endZoomClock = 0;
   let finaleMix = 0;
   let finaleCleared = true;
-  const finaleStars = Array.from({ length: 68 }, (_, i) => ({
+  const finaleStars = Array.from({ length: isMobile ? 36 : 68 }, (_, i) => ({
     x: ((i * 0.6180339887) % 1),
     y: ((i * 0.3819660113 + 0.17) % 1),
     r: 1.1 + (i % 5) * 0.75,
@@ -1173,8 +1211,13 @@ function sculptPetal(u, v, layer, openT) {
     if (activePointers.size === 1) {
       lastPx = e.clientX;
       lastPy = e.clientY;
+      lastMoveMs = performance.now();
+      yawVel = 0;
+      pitchVel = 0;
     } else if (activePointers.size >= 2) {
       pinchDist = getPinchDist();
+      yawVel = 0;
+      pitchVel = 0;
     }
     if (e.pointerType !== "mouse") {
       pointerActive = false;
@@ -1192,15 +1235,22 @@ function sculptPetal(u, v, layer, openT) {
     if (!activePointers.has(e.pointerId)) return;
     if (e.pointerType !== "mouse") e.preventDefault();
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+    const now = performance.now();
+    const mDt = Math.max(0.008, (now - lastMoveMs) / 1000);
     if (activePointers.size === 1) {
       const dx = e.clientX - lastPx;
       const dy = e.clientY - lastPy;
       if (Math.abs(dx) < 220 && Math.abs(dy) < 220) {
-        yaw -= dx * 0.008;
-        pitch = clamp(pitch + dy * 0.006, 0.06, 1.35);
+        const dYaw = -dx * 0.008;
+        const dPitch = dy * 0.006;
+        yaw += dYaw;
+        pitch = clamp(pitch + dPitch, 0.06, 1.35);
+        yawVel = lerp(yawVel, clamp(dYaw / mDt, -5.0, 5.0), 0.5);
+        pitchVel = lerp(pitchVel, clamp(dPitch / mDt, -3.5, 3.5), 0.5);
       }
       lastPx = e.clientX;
       lastPy = e.clientY;
+      lastMoveMs = now;
     } else if (activePointers.size >= 2) {
       const nextDist = getPinchDist();
       if (pinchDist > 8 && nextDist > 8) {
@@ -1311,7 +1361,15 @@ function sculptPetal(u, v, layer, openT) {
       progress = Math.min(1, progress + dt / DURATION_SEC);
       progressSlider.value = String(Math.round(progress * 1000));
     }
-    if (experienceStarted && !dragging && autoSpin) yaw += dt * 0.18;
+    if (!dragging) {
+      if (experienceStarted && autoSpin) yaw += dt * 0.18;
+      if (Math.abs(yawVel) > 0.001 || Math.abs(pitchVel) > 0.001) {
+        yaw += yawVel * dt;
+        pitch = clamp(pitch + pitchVel * dt, 0.06, 1.35);
+        yawVel *= Math.exp(-dt * 7.5);
+        pitchVel *= Math.exp(-dt * 8.5);
+      }
+    }
 
     updateLyrics(dt);
 
@@ -1321,13 +1379,13 @@ function sculptPetal(u, v, layer, openT) {
       openingVeil.style.opacity = veilAlpha.toFixed(3);
     }
 
-    if (progress >= 0.86) {
+    if (!dragging && experienceStarted && progress >= 0.86) {
       endZoomClock = Math.min(8.5, endZoomClock + dt);
     }
 
     const pal = PALETTES[paletteKey];
     let camDist = 5.4 / manualZoom, camPitch = pitch, targetY = -0.45;
-    if (autoCam && !dragging) {
+    if (autoCam) {
       let zoomBell = 0;
       if (endZoomClock > 0 && endZoomClock < 8.5) {
         if (endZoomClock < 2.5) zoomBell = easeInOutSine(endZoomClock / 2.5);
@@ -1335,8 +1393,8 @@ function sculptPetal(u, v, layer, openT) {
         else zoomBell = 1.0 - easeInOutSine((endZoomClock - 5.2) / 3.3);
       }
       camDist = (lerp(3.1, 5.4, smoothstep(0.05, 0.38, progress)) / manualZoom) * (1.0 - zoomBell * 0.65);
-      camPitch = lerp(0.28, 0.46, smoothstep(0.08, 0.45, progress)) + zoomBell * 0.56;
-      targetY = lerp(0.32, -0.58, smoothstep(0.06, 0.4, progress)) + zoomBell * 1.06;
+      camPitch = clamp(pitch + zoomBell * 0.34, 0.06, 1.42);
+      targetY = lerp(0.32, -0.58, smoothstep(0.06, 0.4, progress)) + zoomBell * 0.92;
     }
 
     const camPos = [
@@ -1361,8 +1419,10 @@ function sculptPetal(u, v, layer, openT) {
 
     const stemGrow = easeOutCubic(smoothstep(0.06, 0.44, progress));
     if (stemGrow > 0.02) {
-      uploadAndDrawBotany(stemMeshBuf, createStemMesh(stemGrow), vpMat, camPos, pal.stemGlow, pal.stemCore, 0.0, 1.0);
-      uploadAndDrawBotany(thornsMeshBuf, createThornsMesh(stemGrow), vpMat, camPos, pal.stemGlow, pal.stemCore, 2.0, 1.0);
+      const stemDirty = Math.abs(stemGrow - stemMeshBuf.key) > 0.001;
+      if (stemDirty) { stemMeshBuf.key = stemGrow; thornsMeshBuf.key = stemGrow; }
+      uploadAndDrawBotany(stemMeshBuf, stemDirty ? createStemMesh(stemGrow) : null, vpMat, camPos, pal.stemGlow, pal.stemCore, 0.0, 1.0);
+      uploadAndDrawBotany(thornsMeshBuf, stemDirty ? createThornsMesh(stemGrow) : null, vpMat, camPos, pal.stemGlow, pal.stemCore, 2.0, 1.0);
       const leafSpecs = [
         { v: 0.24, yaw: 0.18, pitch: 0.24, len: 0.96, w: 0.36, t0: 0.18 },
         { v: 0.32, yaw: Math.PI - 0.22, pitch: 0.26, len: 0.92, w: 0.34, t0: 0.22 },
@@ -1372,33 +1432,43 @@ function sculptPetal(u, v, layer, openT) {
       for (let li = 0; li < leafSpecs.length; li++) {
         const lf = leafSpecs[li], lVis = easeOutCubic(clamp((progress - lf.t0) / 0.15, 0, 1));
         if (lVis <= 0.02) continue;
-        uploadAndDrawBotany(leafMeshBufs[li], buildLeafMesh(lf.v, stemGrow, lf.yaw, lf.pitch, lf.len, lf.w, lVis), vpMat, camPos, pal.stemGlow, pal.stemCore, 1.0, lVis);
+        const lKey = stemGrow * 10.0 + lVis;
+        const lDirty = Math.abs(lKey - leafMeshBufs[li].key) > 0.001;
+        if (lDirty) leafMeshBufs[li].key = lKey;
+        uploadAndDrawBotany(leafMeshBufs[li], lDirty ? buildLeafMesh(lf.v, stemGrow, lf.yaw, lf.pitch, lf.len, lf.w, lVis) : null, vpMat, camPos, pal.stemGlow, pal.stemCore, 1.0, lVis);
       }
     }
     const calyxVis = smoothstep(0.03, 0.24, progress);
     if (calyxVis > 0.02) {
-      uploadAndDrawBotany(calyxMeshBuf, buildCalyxMesh(smoothstep(0.24, 0.85, progress)), vpMat, camPos, pal.stemGlow, pal.stemCore, 2.0, calyxVis);
+      const cOpen = smoothstep(0.24, 0.85, progress);
+      const cDirty = Math.abs(cOpen - calyxMeshBuf.key) > 0.001;
+      if (cDirty) calyxMeshBuf.key = cOpen;
+      uploadAndDrawBotany(calyxMeshBuf, cDirty ? buildCalyxMesh(cOpen) : null, vpMat, camPos, pal.stemGlow, pal.stemCore, 2.0, calyxVis);
     }
 
     gl.depthMask(true);
     gl.useProgram(petalProg);
-    gl.uniformMatrix4fv(gl.getUniformLocation(petalProg, "uVP"), false, vpMat);
-    gl.uniform3fv(gl.getUniformLocation(petalProg, "uCamPos"), camPos);
-    gl.uniform3fv(gl.getUniformLocation(petalProg, "uCoreColor"), pal.petalCore);
-    gl.uniform3fv(gl.getUniformLocation(petalProg, "uMidColor"), pal.petalMid);
-    gl.uniform3fv(gl.getUniformLocation(petalProg, "uRimColor"), pal.petalRim);
-    gl.uniform1f(gl.getUniformLocation(petalProg, "uTime"), clockTime);
-    gl.uniform1i(gl.getUniformLocation(petalProg, "uPetalTex"), 0);
+    gl.uniformMatrix4fv(P_LOC.uVP, false, vpMat);
+    gl.uniform3fv(P_LOC.uCamPos, camPos);
+    gl.uniform3fv(P_LOC.uCoreColor, pal.petalCore);
+    gl.uniform3fv(P_LOC.uMidColor, pal.petalMid);
+    gl.uniform3fv(P_LOC.uRimColor, pal.petalRim);
+    gl.uniform1f(P_LOC.uTime, clockTime);
+    gl.uniform1i(P_LOC.uPetalTex, 0);
 
-    const locPPos = gl.getAttribLocation(petalProg, "aPos"), locPNorm = gl.getAttribLocation(petalProg, "aNorm"), locPUV = gl.getAttribLocation(petalProg, "aUV");
-    const uLayerLoc = gl.getUniformLocation(petalProg, "uLayer"), uOpLoc = gl.getUniformLocation(petalProg, "uOpacity");
+    const locPPos = P_LOC.aPos, locPNorm = P_LOC.aNorm, locPUV = P_LOC.aUV;
+    const uLayerLoc = P_LOC.uLayer, uOpLoc = P_LOC.uOpacity, uBreathLoc = P_LOC.uBreath;
 
     for (let i = 0; i < PETALS.length; i++) {
       const p = PETALS[i];
       p.opacity = smoothstep(0.02, 0.22, progress);
       if (p.opacity <= 0.01) continue;
       const openT = easeInOutSine(clamp((progress - p.bloomStart) / (p.bloomEnd - p.bloomStart), 0, 1));
-      updatePetalGeometry(p, openT, clockTime);
+      p.openT = openT;
+      if (Math.abs(openT - p.lastOpenT) > 0.0008) {
+        p.lastOpenT = openT;
+        updatePetalGeometry(p, openT);
+      }
       const proj = projectToScreen(p.centerX, p.centerY, p.centerZ);
       const dxC = p.centerX - camPos[0], dyC = p.centerY - camPos[1], dzC = p.centerZ - camPos[2];
       p.distSq = dxC * dxC + dyC * dyC + dzC * dzC;
@@ -1417,6 +1487,7 @@ function sculptPetal(u, v, layer, openT) {
       gl.bindTexture(gl.TEXTURE_2D, petalTextures[p.texIdx].tex);
       gl.uniform1f(uLayerLoc, p.layer);
       gl.uniform1f(uOpLoc, p.opacity);
+      gl.uniform1f(uBreathLoc, p.openT);
 
       gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf); gl.enableVertexAttribArray(locPPos); gl.vertexAttribPointer(locPPos, 3, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf); gl.enableVertexAttribArray(locPNorm); gl.vertexAttribPointer(locPNorm, 3, gl.FLOAT, false, 0, 0);
@@ -1431,12 +1502,12 @@ function sculptPetal(u, v, layer, openT) {
     gl.viewport(0, 0, bloomFBO_A.w, bloomFBO_A.h);
     gl.useProgram(brightProg);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex);
-    gl.uniform1i(gl.getUniformLocation(brightProg, "uTex"), 0);
+    gl.uniform1i(BRIGHT_LOC.uTex, 0);
     drawQuad(brightProg);
 
     gl.useProgram(blurProg);
-    const dirLoc = gl.getUniformLocation(blurProg, "uDir");
-    gl.uniform1i(gl.getUniformLocation(blurProg, "uTex"), 0);
+    const dirLoc = BLUR_LOC.uDir;
+    gl.uniform1i(BLUR_LOC.uTex, 0);
     for (let iter = 0; iter < 2; iter++) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO_B.fb); gl.viewport(0, 0, bloomFBO_B.w, bloomFBO_B.h);
       gl.bindTexture(gl.TEXTURE_2D, bloomFBO_A.tex); gl.uniform2f(dirLoc, (1.4 + iter * 0.8) / bloomFBO_A.w, 0); drawQuad(blurProg);
@@ -1449,8 +1520,8 @@ function sculptPetal(u, v, layer, openT) {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(compProg);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex); gl.uniform1i(gl.getUniformLocation(compProg, "uScene"), 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bloomFBO_A.tex); gl.uniform1i(gl.getUniformLocation(compProg, "uBloom"), 1);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex); gl.uniform1i(COMP_LOC.uScene, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bloomFBO_A.tex); gl.uniform1i(COMP_LOC.uBloom, 1);
     drawQuad(compProg);
 
     let hoveredIdx = -1, minDistSq = Infinity;
