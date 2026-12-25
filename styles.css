@@ -39,6 +39,52 @@ body {
   pointer-events: none;
   opacity: 1;
   will-change: opacity;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.opening-veil.waiting {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.start-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  padding: 24px;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.start-prompt.hidden {
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+}
+
+.start-title {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 600;
+  font-size: clamp(20px, 5vw, 30px);
+  letter-spacing: 0.14em;
+  color: rgba(255, 234, 246, 0.92);
+  text-shadow: 0 2px 22px rgba(var(--accent-rgb), 0.48);
+}
+
+.start-sub {
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 200, 230, 0.72);
+  animation: tapPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes tapPulse {
+  0%, 100% { opacity: 0.48; }
+  50% { opacity: 0.95; }
 }
 
 .cosmos-bg {

@@ -158,6 +158,7 @@ function sculptPetal(u, v, layer, openT) {
   const codeBtn = document.getElementById("codeBtn");
   const closeCodeBtn = document.getElementById("closeCodeBtn");
   const openingVeil = document.getElementById("openingVeil");
+  const startPrompt = document.getElementById("startPrompt");
   const audioHint = document.getElementById("audioHint");
   const lyricsBackdrop = document.getElementById("lyricsBackdrop");
   const finaleBgCanvas = document.getElementById("finaleBgCanvas");
@@ -986,6 +987,7 @@ function sculptPetal(u, v, layer, openT) {
   let audioCompleted = false;
   let audioUnlocked = false;
   let audioStartPending = false;
+  let experienceStarted = false;
   let songClock = 0;
   const customAudioEl = new Audio(resolveAudioSrc());
   customAudioEl.loop = false;
@@ -998,15 +1000,33 @@ function sculptPetal(u, v, layer, openT) {
     if (audioHint) audioHint.classList.add("hidden");
   });
 
-  function syncAudioHint(playing) {
-    if (!audioHint) return;
-    audioHint.classList.toggle("hidden", playing || audioCompleted);
+  function setWaitingState(waiting) {
+    if (openingVeil) openingVeil.classList.toggle("waiting", waiting);
+    if (startPrompt) startPrompt.classList.toggle("hidden", !waiting);
   }
 
-  function tryStartAudioFromClock() {
+  function beginExperienceSync() {
+    if (!experienceStarted) {
+      experienceStarted = true;
+      progress = 0;
+      songClock = 0;
+      endZoomClock = 0;
+      lastActiveLyric = -1;
+      lastFrameMs = performance.now();
+    }
+    setWaitingState(false);
+  }
+
+  function syncAudioHint(playing) {
+    if (!audioHint) return;
+    audioHint.classList.toggle("hidden", !experienceStarted || playing || audioCompleted);
+  }
+
+  function tryStartAudioFromClock(isUserGesture, evtType) {
     if (!customAudioEl || audioCompleted || audioStartPending) return;
     if (!customAudioEl.paused && !customAudioEl.ended) {
       audioUnlocked = true;
+      beginExperienceSync();
       syncAudioHint(true);
       return;
     }
@@ -1015,10 +1035,10 @@ function sculptPetal(u, v, layer, openT) {
       return;
     }
     audioStartPending = true;
-    const targetTime = songClock > 0.35 ? songClock : 0;
-    if (targetTime > 0 && customAudioEl.readyState >= 1 && Number.isFinite(customAudioEl.duration)) {
+    const targetTime = experienceStarted && songClock > 0.35 ? songClock : 0;
+    if (customAudioEl.readyState >= 1 && Number.isFinite(customAudioEl.duration)) {
       try {
-        customAudioEl.currentTime = Math.min(customAudioEl.duration - 0.05, targetTime);
+        customAudioEl.currentTime = targetTime > 0 ? Math.min(customAudioEl.duration - 0.05, targetTime) : 0;
       } catch (_) {}
     }
     const playPromise = customAudioEl.play();
@@ -1026,6 +1046,7 @@ function sculptPetal(u, v, layer, openT) {
       playPromise.then(() => {
         audioStartPending = false;
         audioUnlocked = true;
+        beginExperienceSync();
         if (targetTime > 0 && Number.isFinite(customAudioEl.duration) && Math.abs(customAudioEl.currentTime - targetTime) > 0.5) {
           try {
             customAudioEl.currentTime = Math.min(customAudioEl.duration - 0.05, targetTime);
@@ -1034,27 +1055,40 @@ function sculptPetal(u, v, layer, openT) {
         syncAudioHint(true);
       }).catch(() => {
         audioStartPending = false;
-        syncAudioHint(false);
+        if (!experienceStarted) {
+          if (isUserGesture && (evtType === "click" || evtType === "keydown")) {
+            beginExperienceSync();
+            syncAudioHint(false);
+          } else if (!isUserGesture) {
+            setWaitingState(true);
+          }
+        } else {
+          syncAudioHint(false);
+        }
       });
     } else {
       audioStartPending = false;
       audioUnlocked = !customAudioEl.paused;
+      if (audioUnlocked || isUserGesture) beginExperienceSync();
+      else setWaitingState(true);
       syncAudioHint(audioUnlocked);
     }
   }
 
   const gestureEvents = ["touchstart", "touchend", "pointerdown", "click", "keydown"];
-  function onUserGesture() {
+  function onUserGesture(e) {
     if (audioUnlocked && customAudioEl && !customAudioEl.paused) {
       gestureEvents.forEach((evt) => window.removeEventListener(evt, onUserGesture, true));
       return;
     }
-    tryStartAudioFromClock();
+    tryStartAudioFromClock(true, e ? e.type : "");
   }
   gestureEvents.forEach((evt) => window.addEventListener(evt, onUserGesture, { capture: true, passive: true }));
-  tryStartAudioFromClock();
+  tryStartAudioFromClock(false, "load");
 
   replayBtn.addEventListener("click", () => {
+    experienceStarted = true;
+    setWaitingState(false);
     progress = 0;
     songClock = 0;
     endZoomClock = 0;
@@ -1066,11 +1100,13 @@ function sculptPetal(u, v, layer, openT) {
     }
     if (customAudioEl) {
       try { customAudioEl.currentTime = 0; } catch (_) {}
-      tryStartAudioFromClock();
+      tryStartAudioFromClock(true, "click");
     }
   });
 
   progressSlider.addEventListener("input", () => {
+    experienceStarted = true;
+    setWaitingState(false);
     progress = Number(progressSlider.value) / 1000;
     songClock = progress * DURATION_SEC;
     if (progress < 0.86) endZoomClock = 0;
@@ -1079,7 +1115,7 @@ function sculptPetal(u, v, layer, openT) {
       if (Number.isFinite(customAudioEl.duration)) {
         try { customAudioEl.currentTime = Math.min(customAudioEl.duration - 0.05, songClock); } catch (_) {}
       }
-      if (!audioCompleted && customAudioEl.paused) tryStartAudioFromClock();
+      if (!audioCompleted && customAudioEl.paused) tryStartAudioFromClock(true, "input");
     }
   });
 
@@ -1228,6 +1264,10 @@ function sculptPetal(u, v, layer, openT) {
   }
 
   function updateLyrics(dt) {
+    if (!experienceStarted) {
+      songClock = 0;
+      return;
+    }
     const songPlaying = !!(customAudioEl && !customAudioEl.paused);
     if (songPlaying) {
       songClock = Math.min(DURATION_SEC, customAudioEl.currentTime);
@@ -1267,17 +1307,17 @@ function sculptPetal(u, v, layer, openT) {
     lastFrameMs = nowMs;
     clockTime += dt;
 
-    if (progress < 1) {
+    if (experienceStarted && progress < 1) {
       progress = Math.min(1, progress + dt / DURATION_SEC);
       progressSlider.value = String(Math.round(progress * 1000));
     }
-    if (!dragging && autoSpin) yaw += dt * 0.18;
+    if (experienceStarted && !dragging && autoSpin) yaw += dt * 0.18;
 
     updateLyrics(dt);
 
     const tSec = progress * DURATION_SEC;
     if (openingVeil) {
-      const veilAlpha = 1.0 - smoothstep(0.08, 1.15, tSec);
+      const veilAlpha = experienceStarted ? 1.0 - smoothstep(0.08, 1.15, tSec) : 1.0;
       openingVeil.style.opacity = veilAlpha.toFixed(3);
     }
 
