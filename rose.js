@@ -339,28 +339,30 @@ function sculptPetal(u, v, layer, openT) {
       float rimBand = smoothstep(0.13, 0.0, edgeDist);
 
       float depthAO = mix(0.10, 1.0, smoothstep(0.0, 0.56, v)) * mix(0.44, 1.0, uLayer);
-      vec3 velvetAbyss = uCoreColor * 0.08;
-      vec3 bodyCol = mix(uCoreColor * 0.55, uMidColor, smoothstep(0.16, 0.85, v));
+      vec3 velvetAbyss = uCoreColor * 0.07;
+      vec3 L1 = normalize(vec3(0.44, 0.82, 0.54));
+      vec3 L2 = normalize(vec3(-0.62, 0.42, -0.58));
+      float wrapKey = clamp((dot(N, L1) + 0.55) / 1.55, 0.0, 1.0);
+      float backGlow = pow(max(dot(V, -L2), 0.0), 2.8) * (0.55 + 0.45 * v) * 0.28;
+      vec3 bodyCol = mix(uCoreColor * 0.52, uMidColor * (0.76 + 0.24 * wrapKey), smoothstep(0.15, 0.84, v));
       vec3 baseCol = mix(velvetAbyss, bodyCol, smoothstep(0.04, 0.58, v)) * depthAO * topLight;
 
       vec2 texCoord = vec2(u * 0.48 + 0.5, v);
-      vec4 glyphSample = texture2D(uPetalTex, texCoord, -0.35);
+      vec4 glyphSample = texture2D(uPetalTex, texCoord, -0.58);
       float glyphMask = smoothstep(0.16, 0.68, glyphSample.a);
       float textFade = smoothstep(0.02, 0.08, v) * smoothstep(0.995, 0.96, v) * smoothstep(0.995, 0.94, abs(u));
       float finalGlyph = glyphMask * textFade;
 
       vec3 rawCol = glyphSample.rgb / max(0.08, glyphSample.a);
       float pinkAmt = clamp((rawCol.r - rawCol.g) * 1.9, 0.0, 1.0);
-      vec3 whiteTxt = mix(vec3(1.0), uRimColor, 0.14) * 0.86;
-      vec3 pinkTxt = mix(vec3(1.0, 0.36, 0.68), mix(uMidColor, uRimColor, 0.62), 0.32) * 0.90;
+      vec3 whiteTxt = mix(vec3(1.0), uRimColor, 0.10) * 0.92;
+      vec3 pinkTxt = mix(vec3(1.0, 0.36, 0.68), mix(uMidColor, uRimColor, 0.62), 0.30) * 0.94;
       vec3 glyphColor = mix(whiteTxt, pinkTxt, pinkAmt);
 
       // Key/fill lighting sheen and rim glints
-      vec3 L1 = normalize(vec3(0.44, 0.82, 0.54));
-      vec3 L2 = normalize(vec3(-0.62, 0.42, -0.58));
       vec3 H1 = normalize(L1 + V);
       vec3 H2 = normalize(L2 + V);
-      float silkShine = pow(max(dot(N, H1), 0.0), 22.0) * 0.62 + pow(max(dot(N, H2), 0.0), 16.0) * 0.38;
+      float silkShine = pow(max(dot(N, H1), 0.0), 24.0) * 0.62 + pow(max(dot(N, H2), 0.0), 16.0) * 0.38;
 
       float sparkleStar = 0.0;
       if (rimBand > 0.005) {
@@ -369,7 +371,7 @@ function sculptPetal(u, v, layer, openT) {
         vec2 fA = fract(gA) - 0.5;
         float hA = fract(sin(dot(idA, vec2(127.1, 311.7)) + uLayer * 73.1) * 43758.5453);
         float hA2 = fract(hA * 19.37 + 0.13);
-        float dotA = smoothstep(0.24, 0.03, length(fA - vec2(hA - 0.5, hA2 - 0.5) * 0.42));
+        float dotA = smoothstep(0.22, 0.025, length(fA - vec2(hA - 0.5, hA2 - 0.5) * 0.42));
         vec3 facetNA = normalize(N + vec3(hA - 0.5, hA2 - 0.5, 0.25 * (hA - 0.5)) * 0.68);
         float specA = pow(max(dot(facetNA, H1), 0.0), 34.0) * 1.15 + pow(max(dot(facetNA, H2), 0.0), 30.0) * 0.95;
 
@@ -378,7 +380,7 @@ function sculptPetal(u, v, layer, openT) {
         vec2 fB = fract(gB) - 0.5;
         float hB = fract(sin(dot(idB, vec2(269.5, 183.3)) + uLayer * 41.9) * 19283.4127);
         float hB2 = fract(hB * 23.11 + 0.27);
-        float dotB = smoothstep(0.22, 0.02, length(fB - vec2(hB - 0.5, hB2 - 0.5) * 0.44));
+        float dotB = smoothstep(0.20, 0.02, length(fB - vec2(hB - 0.5, hB2 - 0.5) * 0.44));
         vec3 facetNB = normalize(N + vec3(hB - 0.5, hB2 - 0.5, 0.25 * (hB - 0.5)) * 0.72);
         float specB = pow(max(dot(facetNB, H1), 0.0), 40.0) + pow(max(dot(facetNB, H2), 0.0), 36.0);
 
@@ -388,13 +390,14 @@ function sculptPetal(u, v, layer, openT) {
       vec3 diamondCol = mix(uRimColor, vec3(1.0), 0.92);
 
       vec3 surfaceCol = baseCol
-        + uMidColor * fresnel * 0.32
-        + uRimColor * (edgeHalo * 0.26 + edgeCore * 1.10 + crispFresnel * 0.34)
-        + diamondCol * (sparkleStar * 2.10 + silkShine * 0.24 + edgeSheen * 0.52);
+        + uMidColor * (fresnel * 0.34 + backGlow)
+        + uRimColor * (edgeHalo * 0.26 + edgeCore * 1.05 + crispFresnel * 0.36)
+        + diamondCol * (sparkleStar * 2.10 + silkShine * 0.26 + edgeSheen * 0.50);
 
-      vec3 finalCol = mix(surfaceCol, glyphColor, finalGlyph * 0.95);
+      vec3 finalCol = mix(surfaceCol, glyphColor, finalGlyph * 0.96);
+      float edgeAA = smoothstep(0.0, 0.020, edgeDist);
       float bottomTranslucency = mix(0.56, 0.99, smoothstep(0.02, 0.46, v));
-      float finalAlpha = clamp((bottomTranslucency + fresnel * 0.14 + finalGlyph * 0.20) * uOpacity, 0.0, 0.99);
+      float finalAlpha = clamp((bottomTranslucency + fresnel * 0.14 + finalGlyph * 0.20) * uOpacity * edgeAA, 0.0, 0.99);
 
       gl_FragColor = vec4(finalCol, finalAlpha);
     }
@@ -485,12 +488,23 @@ function sculptPetal(u, v, layer, openT) {
     precision highp float;
     uniform sampler2D uScene;
     uniform sampler2D uBloom;
+    uniform vec2 uTexel;
     varying vec2 vUV;
     void main() {
       vec4 sc = texture2D(uScene, vUV);
-      vec3 bl = texture2D(uBloom, vUV).rgb * 0.85;
+      vec4 sN = texture2D(uScene, vUV + vec2(0.0, uTexel.y));
+      vec4 sS = texture2D(uScene, vUV - vec2(0.0, uTexel.y));
+      vec4 sE = texture2D(uScene, vUV + vec2(uTexel.x, 0.0));
+      vec4 sW = texture2D(uScene, vUV - vec2(uTexel.x, 0.0));
+      vec4 avg4 = (sN + sS + sE + sW) * 0.25;
+      float edgeContrast = clamp((abs(sN.a - sS.a) + abs(sE.a - sW.a) + length(sN.rgb - sS.rgb) * 0.45 + length(sE.rgb - sW.rgb) * 0.45) * 0.85, 0.0, 0.55);
+      sc = mix(sc, avg4, edgeContrast);
+
+      vec3 bl = texture2D(uBloom, vUV).rgb * 0.82;
       vec3 hdr = sc.rgb + bl;
       vec3 col = (hdr * (2.51 * hdr + 0.03)) / (hdr * (2.43 * hdr + 0.59) + 0.14);
+      vec2 vd = vUV - 0.5;
+      col *= clamp(1.0 - dot(vd, vd) * 0.24, 0.72, 1.0);
       float blLum = max(bl.r, max(bl.g, bl.b));
       float outAlpha = clamp(sc.a + blLum, 0.0, 1.0);
       gl_FragColor = vec4(min(col, vec3(outAlpha)), outAlpha);
@@ -520,7 +534,7 @@ function sculptPetal(u, v, layer, openT) {
   };
   const BRIGHT_LOC = { uTex: gl.getUniformLocation(brightProg, "uTex") };
   const BLUR_LOC = { uTex: gl.getUniformLocation(blurProg, "uTex"), uDir: gl.getUniformLocation(blurProg, "uDir") };
-  const COMP_LOC = { uScene: gl.getUniformLocation(compProg, "uScene"), uBloom: gl.getUniformLocation(compProg, "uBloom") };
+  const COMP_LOC = { uScene: gl.getUniformLocation(compProg, "uScene"), uBloom: gl.getUniformLocation(compProg, "uBloom"), uTexel: gl.getUniformLocation(compProg, "uTexel") };
 
   const quadBuf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
@@ -623,7 +637,7 @@ function sculptPetal(u, v, layer, openT) {
 
   let sceneFBO = null, bloomFBO_A = null, bloomFBO_B = null, viewW = 0, viewH = 0, dpr = 1, lastPw = 0, lastPh = 0;
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 2);
+    dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.75 : 2);
     viewW = window.innerWidth;
     viewH = window.innerHeight;
     const pw = Math.max(2, Math.floor(viewW * dpr));
@@ -644,7 +658,7 @@ function sculptPetal(u, v, layer, openT) {
       }
     });
     sceneFBO = createFBO(pw, ph);
-    const bloomScale = isMobile ? 0.18 : 0.25;
+    const bloomScale = isMobile ? 0.22 : 0.28;
     const bw = Math.max(2, Math.floor(pw * bloomScale));
     const bh = Math.max(2, Math.floor(ph * bloomScale));
     bloomFBO_A = createFBO(bw, bh);
@@ -653,10 +667,10 @@ function sculptPetal(u, v, layer, openT) {
   window.addEventListener("resize", resize);
   resize();
 
-  const P_COLS = 22, P_ROWS = 22, PETAL_INDICES = [];
+  const P_COLS = 26, P_ROWS = 26, P_STRIDE = P_COLS + 1, PETAL_INDICES = [];
   for (let r = 0; r < P_ROWS; r++) {
     for (let c = 0; c < P_COLS; c++) {
-      const a = r * 23 + c, b = a + 1, d = a + 23, e = d + 1;
+      const a = r * P_STRIDE + c, b = a + 1, d = a + P_STRIDE, e = d + 1;
       PETAL_INDICES.push(a, b, d, b, e, d);
     }
   }
@@ -664,7 +678,7 @@ function sculptPetal(u, v, layer, openT) {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, petalIdxBuf);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(PETAL_INDICES), gl.STATIC_DRAW);
 
-  const NUM_PETALS = 40, PETALS = [], vertCount = 529;
+  const NUM_PETALS = 40, PETALS = [], vertCount = P_STRIDE * P_STRIDE;
   for (let i = 0; i < NUM_PETALS; i++) {
     const layer = i / (NUM_PETALS - 1), isCore = i < 7, isInner = i >= 7 && i < 16, isMid = i >= 16 && i < 28;
     const uvBuf = gl.createBuffer(), uvs = new Float32Array(vertCount * 2);
@@ -714,7 +728,7 @@ function sculptPetal(u, v, layer, openT) {
         const rad = Math.max(minRad, rSpine - shellCup + cornerReflex);
         const wx = Math.cos(theta) * rad, wz = Math.sin(theta) * rad, wy = ySpine + rimWave - cornerReflex * 0.40 + centerFold;
         pos[idx] = wx; pos[idx + 1] = wy; pos[idx + 2] = wz; idx += 3;
-        if (r === 14 && c === 11) { sumX = wx; sumY = wy; sumZ = wz; }
+        if (r === 16 && c === 13) { sumX = wx; sumY = wy; sumZ = wz; }
       }
     }
     p.centerX = sumX; p.centerY = sumY; p.centerZ = sumZ;
@@ -722,10 +736,10 @@ function sculptPetal(u, v, layer, openT) {
       const r0 = Math.max(0, r - 1), r1 = Math.min(P_ROWS, r + 1);
       for (let c = 0; c <= P_COLS; c++) {
         const c0 = Math.max(0, c - 1), c1 = Math.min(P_COLS, c + 1);
-        const iL = (r * 23 + c0) * 3, iR = (r * 23 + c1) * 3, iD = (r0 * 23 + c) * 3, iU = (r1 * 23 + c) * 3;
+        const iL = (r * P_STRIDE + c0) * 3, iR = (r * P_STRIDE + c1) * 3, iD = (r0 * P_STRIDE + c) * 3, iU = (r1 * P_STRIDE + c) * 3;
         const tx = pos[iR] - pos[iL], ty = pos[iR + 1] - pos[iL + 1], tz = pos[iR + 2] - pos[iL + 2];
         const bx = pos[iU] - pos[iD], by = pos[iU + 1] - pos[iD + 1], bz = pos[iU + 2] - pos[iD + 2];
-        const nx = ty * bz - tz * by, ny = tz * bx - tx * bz, nz = tx * by - ty * bx, nLen = Math.hypot(nx, ny, nz), oi = (r * 23 + c) * 3;
+        const nx = ty * bz - tz * by, ny = tz * bx - tx * bz, nz = tx * by - ty * bx, nLen = Math.hypot(nx, ny, nz), oi = (r * P_STRIDE + c) * 3;
         if (nLen > 1e-5) { norm[oi] = nx / nLen; norm[oi + 1] = ny / nLen; norm[oi + 2] = nz / nLen; }
         else { norm[oi] = cosPhi; norm[oi + 1] = 0.35; norm[oi + 2] = sinPhi; }
       }
@@ -829,44 +843,27 @@ function sculptPetal(u, v, layer, openT) {
   let lastActiveLyric = -1;
   let endZoomClock = 0;
   let finaleMix = 0;
-  let finaleCleared = true;
-  const finaleStars = Array.from({ length: isMobile ? 36 : 68 }, (_, i) => ({
+  const ambientMotes = Array.from({ length: isMobile ? 28 : 44 }, (_, i) => ({
     x: ((i * 0.6180339887) % 1),
-    y: ((i * 0.3819660113 + 0.17) % 1),
-    r: 1.1 + (i % 5) * 0.75,
-    speed: 0.012 + (i % 7) * 0.004,
-    phase: i * 1.37,
+    y: ((i * 0.3819660113 + 0.13) % 1),
+    r: 0.75 + (i % 4) * 0.42,
+    speed: 0.008 + (i % 6) * 0.0032,
+    drift: 0.0028 + (i % 5) * 0.0014,
+    phase: i * 1.43,
     hueType: i % 3
   }));
-  const finaleWisps = Array.from({ length: 18 }, (_, i) => ({
-    x: ((i * 0.371 + 0.11) % 1),
-    y: ((i * 0.527 + 0.07) % 1),
-    rx: 4.5 + (i % 4) * 2.2,
-    ry: 2.1 + (i % 3) * 1.1,
-    vx: 0.006 + (i % 3) * 0.003,
-    vy: 0.008 + (i % 5) * 0.0035,
-    rot: i * 0.85,
-    phase: i * 1.13
-  }));
-  const finaleBokeh = Array.from({ length: 12 }, (_, i) => ({
-    x: ((i * 0.431 + 0.08) % 1),
-    y: ((i * 0.293 + 0.14) % 1),
-    radScale: 0.045 + (i % 4) * 0.022,
-    speed: 0.007 + (i % 3) * 0.003,
-    phase: i * 1.71,
+  const ambientBokeh = Array.from({ length: isMobile ? 6 : 10 }, (_, i) => ({
+    x: ((i * 0.431 + 0.09) % 1),
+    y: ((i * 0.293 + 0.16) % 1),
+    radScale: 0.036 + (i % 4) * 0.018,
+    speed: 0.005 + (i % 3) * 0.0025,
+    phase: i * 1.79,
     warm: i % 2 === 1
   }));
 
-  function renderFinaleBackground(dt, active, time, pal) {
-    finaleMix = clamp(finaleMix + (active ? 1 : -1) * dt * 0.55, 0, 1);
-    if (finaleMix <= 0.004) {
-      if (!finaleCleared) {
-        fctx.clearRect(0, 0, viewW, viewH);
-        finaleCleared = true;
-      }
-      return;
-    }
-    finaleCleared = false;
+  function renderFinaleBackground(dt, finaleActive, time, pal) {
+    finaleMix = clamp(finaleMix + (finaleActive ? 1 : -1) * dt * 0.55, 0, 1);
+    const ambStrength = 0.46 + 0.54 * finaleMix;
     fctx.clearRect(0, 0, viewW, viewH);
 
     const cx = viewW * 0.5;
@@ -874,71 +871,34 @@ function sculptPetal(u, v, layer, openT) {
     const minDim = Math.min(viewW, viewH);
     const rgb = pal.accentRgb;
 
-    // Soft aurora glow
-    for (let a = 0; a < 3; a++) {
-      const ang = time * (0.14 + a * 0.05) + a * 2.1;
-      const ax = cx + Math.cos(ang) * minDim * 0.18;
-      const ay = cy + Math.sin(ang * 0.8) * minDim * 0.12;
-      const rad = minDim * (0.42 + 0.08 * Math.sin(time * 0.4 + a));
+    // Subtle breathing twilight halo mist behind the rose
+    for (let a = 0; a < 2; a++) {
+      const ang = time * (0.10 + a * 0.04) + a * 2.4;
+      const ax = cx + Math.cos(ang) * minDim * 0.14;
+      const ay = cy + Math.sin(ang * 0.85) * minDim * 0.09;
+      const rad = minDim * (0.44 + 0.05 * Math.sin(time * 0.35 + a));
       const g = fctx.createRadialGradient(ax, ay, 0, ax, ay, rad);
-      const col = a === 0 ? rgb : a === 1 ? "255, 210, 165" : "125, 232, 224";
-      g.addColorStop(0, `rgba(${col}, ${(0.17 * finaleMix).toFixed(3)})`);
-      g.addColorStop(0.55, `rgba(${col}, ${(0.05 * finaleMix).toFixed(3)})`);
+      const col = a === 0 ? rgb : "255, 222, 198";
+      g.addColorStop(0, `rgba(${col}, ${((0.10 + 0.07 * finaleMix) * ambStrength).toFixed(3)})`);
+      g.addColorStop(0.52, `rgba(${col}, ${(0.035 * ambStrength).toFixed(3)})`);
       g.addColorStop(1, "rgba(0, 0, 0, 0)");
       fctx.fillStyle = g;
       fctx.fillRect(0, 0, viewW, viewH);
     }
 
-    // Subtle light shafts
-    for (let b = 0; b < 2; b++) {
-      const shift = Math.sin(time * 0.22 + b * 1.9) * minDim * 0.14;
-      const bx0 = cx + (b === 0 ? -0.22 : 0.22) * viewW + shift;
-      const beamG = fctx.createLinearGradient(bx0 - 180, 0, bx0 + 180, viewH);
-      const beamA = (0.032 + 0.018 * Math.sin(time * 0.55 + b * 2.4)) * finaleMix;
-      beamG.addColorStop(0, "rgba(255, 240, 248, 0)");
-      beamG.addColorStop(0.5, `rgba(${b === 0 ? rgb : "255, 228, 196"}, ${beamA.toFixed(3)})`);
-      beamG.addColorStop(1, "rgba(255, 240, 248, 0)");
-      fctx.fillStyle = beamG;
-      fctx.fillRect(0, 0, viewW, viewH);
-    }
-
-    // Faint radial glow behind the flower
-    fctx.save();
-    fctx.translate(cx, cy);
-    for (let r = 0; r < 5; r++) {
-      const rayAng = (r / 5) * Math.PI * 2 + Math.sin(time * 0.16 + r * 1.4) * 0.12;
-      const rayLen = minDim * (0.48 + 0.06 * Math.sin(time * 0.45 + r));
-      const rayW = 0.24 + 0.05 * Math.cos(time * 0.38 + r * 1.7);
-      const rayA = (0.028 + 0.018 * Math.sin(time * 0.52 + r * 1.9)) * finaleMix;
-      const gx = Math.cos(rayAng) * rayLen;
-      const gy = Math.sin(rayAng) * rayLen;
-      const rg = fctx.createLinearGradient(0, 0, gx, gy);
-      const rCol = r % 2 === 0 ? rgb : "255, 224, 200";
-      rg.addColorStop(0, `rgba(${rCol}, ${(rayA * 1.3).toFixed(3)})`);
-      rg.addColorStop(0.55, `rgba(${rCol}, ${(rayA * 0.55).toFixed(3)})`);
-      rg.addColorStop(1, "rgba(0, 0, 0, 0)");
-      fctx.fillStyle = rg;
-      fctx.beginPath();
-      fctx.moveTo(0, 0);
-      fctx.arc(0, 0, rayLen, rayAng - rayW, rayAng + rayW);
-      fctx.closePath();
-      fctx.fill();
-    }
-    fctx.restore();
-
-    // Floating bokeh
-    for (let b = 0; b < finaleBokeh.length; b++) {
-      const bk = finaleBokeh[b];
+    // Soft out-of-focus evening depth bokeh
+    for (let b = 0; b < ambientBokeh.length; b++) {
+      const bk = ambientBokeh[b];
       bk.y -= bk.speed * dt;
-      if (bk.y < -0.12) bk.y = 1.12;
-      const bx = bk.x * viewW + Math.sin(time * 0.32 + bk.phase) * 24;
+      if (bk.y < -0.14) bk.y = 1.14;
+      const bx = bk.x * viewW + Math.sin(time * 0.28 + bk.phase) * 20;
       const by = bk.y * viewH;
       const bRad = minDim * bk.radScale;
-      const bAlpha = (0.022 + 0.018 * Math.sin(time * 0.65 + bk.phase)) * finaleMix;
+      const bAlpha = (0.015 + 0.014 * Math.sin(time * 0.6 + bk.phase)) * ambStrength;
       const bg = fctx.createRadialGradient(bx, by, 0, bx, by, bRad);
-      const bCol = bk.warm ? "255, 226, 198" : rgb;
+      const bCol = bk.warm ? "255, 228, 204" : rgb;
       bg.addColorStop(0, `rgba(${bCol}, ${bAlpha.toFixed(3)})`);
-      bg.addColorStop(0.6, `rgba(${bCol}, ${(bAlpha * 0.35).toFixed(3)})`);
+      bg.addColorStop(0.55, `rgba(${bCol}, ${(bAlpha * 0.36).toFixed(3)})`);
       bg.addColorStop(1, "rgba(0, 0, 0, 0)");
       fctx.fillStyle = bg;
       fctx.beginPath();
@@ -946,63 +906,26 @@ function sculptPetal(u, v, layer, openT) {
       fctx.fill();
     }
 
-    // Drifting petal wisps
-    for (let w = 0; w < finaleWisps.length; w++) {
-      const wp = finaleWisps[w];
-      wp.x = (wp.x + wp.vx * dt * 0.6) % 1.06;
-      wp.y = (wp.y + wp.vy * dt * 0.8) % 1.06;
-      const wx = wp.x * viewW + Math.sin(time * 0.7 + wp.phase) * 18;
-      const wy = wp.y * viewH;
-      const wAlpha = (0.055 + 0.045 * Math.sin(time * 1.1 + wp.phase)) * finaleMix;
-      fctx.save();
-      fctx.translate(wx, wy);
-      fctx.rotate(wp.rot + time * 0.22 + Math.sin(time * 0.8 + wp.phase) * 0.35);
-      fctx.fillStyle = `rgba(255, 214, 236, ${wAlpha.toFixed(3)})`;
-      fctx.beginPath();
-      fctx.ellipse(0, 0, wp.rx, wp.ry, 0, 0, Math.PI * 2);
-      fctx.fill();
-      fctx.restore();
-    }
-
-    // Embers and connecting lines
-    const pts = [];
-    for (let i = 0; i < finaleStars.length; i++) {
-      const s = finaleStars[i];
-      s.y -= s.speed * dt;
-      if (s.y < -0.04) s.y = 1.04;
-      const px = s.x * viewW + Math.sin(time * 0.65 + s.phase) * 16;
-      const py = s.y * viewH;
-      const tw = 0.45 + 0.55 * Math.sin(time * 1.9 + s.phase);
-      const col = s.hueType === 0 ? rgb : s.hueType === 1 ? "255, 228, 185" : "255, 196, 232";
-      const alpha = (0.28 + 0.56 * tw) * finaleMix;
-
-      const rad = s.r * (2.6 + tw * 1.4);
+    // Delicate rising golden-rose stardust motes
+    for (let i = 0; i < ambientMotes.length; i++) {
+      const m = ambientMotes[i];
+      m.y -= m.speed * dt;
+      m.x = (m.x + Math.sin(time * 0.42 + m.phase) * m.drift * dt + 1) % 1;
+      if (m.y < -0.04) m.y = 1.04;
+      const px = m.x * viewW;
+      const py = m.y * viewH;
+      const tw = 0.42 + 0.58 * Math.sin(time * 1.45 + m.phase);
+      const col = m.hueType === 0 ? rgb : m.hueType === 1 ? "255, 232, 204" : "255, 206, 236";
+      const alpha = (0.20 + 0.44 * tw) * ambStrength;
+      const rad = m.r * (2.8 + tw * 1.2);
       const glow = fctx.createRadialGradient(px, py, 0, px, py, rad);
-      glow.addColorStop(0, `rgba(255, 248, 252, ${alpha.toFixed(3)})`);
-      glow.addColorStop(0.35, `rgba(${col}, ${(alpha * 0.72).toFixed(3)})`);
+      glow.addColorStop(0, `rgba(255, 250, 253, ${(alpha * 1.08).toFixed(3)})`);
+      glow.addColorStop(0.32, `rgba(${col}, ${(alpha * 0.65).toFixed(3)})`);
       glow.addColorStop(1, "rgba(0, 0, 0, 0)");
       fctx.fillStyle = glow;
       fctx.beginPath();
       fctx.arc(px, py, rad, 0, Math.PI * 2);
       fctx.fill();
-      pts.push(px, py, alpha);
-    }
-
-    fctx.lineWidth = 0.75;
-    for (let i = 0; i < finaleStars.length; i++) {
-      const x1 = pts[i * 3], y1 = pts[i * 3 + 1], a1 = pts[i * 3 + 2];
-      for (let j = i + 1; j < Math.min(i + 8, finaleStars.length); j++) {
-        const x2 = pts[j * 3], y2 = pts[j * 3 + 1];
-        const d2 = (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1);
-        if (d2 < 11000) {
-          const linkA = (1 - Math.sqrt(d2) / 105) * 0.18 * Math.min(a1, pts[j * 3 + 2]);
-          fctx.strokeStyle = `rgba(${rgb}, ${linkA.toFixed(3)})`;
-          fctx.beginPath();
-          fctx.moveTo(x1, y1);
-          fctx.lineTo(x2, y2);
-          fctx.stroke();
-        }
-      }
     }
   }
 
@@ -1332,9 +1255,11 @@ function sculptPetal(u, v, layer, openT) {
     return { sx: (cx * invW * 0.5 + 0.5) * viewW, sy: (0.5 - cy * invW * 0.5) * viewH, vz: cz };
   }
 
+  let animClock = 0;
   function updateLyrics(dt) {
     if (!experienceStarted) {
       songClock = 0;
+      renderFinaleBackground(dt, false, animClock, PALETTES[paletteKey]);
       if (lastActiveLyric !== -1) {
         lastActiveLyric = -1;
         for (let i = 0; i < lyricEls.length; i++) {
@@ -1353,7 +1278,7 @@ function sculptPetal(u, v, layer, openT) {
 
     const songEnded = audioCompleted || (!songPlaying && songClock >= DURATION_SEC - 0.05);
     lyricsBackdrop.classList.toggle("ended", songEnded);
-    renderFinaleBackground(dt, songEnded, clockTime, PALETTES[paletteKey]);
+    renderFinaleBackground(dt, songEnded, animClock, PALETTES[paletteKey]);
 
     if (songEnded) {
       lastActiveLyric = -1;
@@ -1381,6 +1306,7 @@ function sculptPetal(u, v, layer, openT) {
   function render(nowMs) {
     const dt = Math.min((nowMs - lastFrameMs) / 1000, 0.05);
     lastFrameMs = nowMs;
+    animClock += dt;
     if (experienceStarted) clockTime += dt;
 
     updateLyrics(dt);
@@ -1393,7 +1319,7 @@ function sculptPetal(u, v, layer, openT) {
       progressSlider.value = String(Math.round(progress * 1000));
     }
     if (!dragging) {
-      if (experienceStarted && autoSpin) yaw += dt * 0.18;
+      if (autoSpin) yaw += dt * 0.18;
       if (Math.abs(yawVel) > 0.001 || Math.abs(pitchVel) > 0.001) {
         yaw += yawVel * dt;
         pitch = clamp(pitch + pitchVel * dt, 0.06, 1.35);
@@ -1553,6 +1479,7 @@ function sculptPetal(u, v, layer, openT) {
     gl.useProgram(compProg);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex); gl.uniform1i(COMP_LOC.uScene, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bloomFBO_A.tex); gl.uniform1i(COMP_LOC.uBloom, 1);
+    gl.uniform2f(COMP_LOC.uTexel, 1.0 / sceneFBO.w, 1.0 / sceneFBO.h);
     drawQuad(compProg);
 
     let hoveredIdx = -1, minDistSq = Infinity;
