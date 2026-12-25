@@ -158,6 +158,7 @@ function sculptPetal(u, v, layer, openT) {
   const codeBtn = document.getElementById("codeBtn");
   const closeCodeBtn = document.getElementById("closeCodeBtn");
   const openingVeil = document.getElementById("openingVeil");
+  const audioHint = document.getElementById("audioHint");
   const lyricsBackdrop = document.getElementById("lyricsBackdrop");
   const finaleBgCanvas = document.getElementById("finaleBgCanvas");
   const fctx = finaleBgCanvas.getContext("2d");
@@ -582,15 +583,18 @@ function sculptPetal(u, v, layer, openT) {
     return { fb, tex, depth, w, h };
   }
 
-  let sceneFBO = null, bloomFBO_A = null, bloomFBO_B = null, viewW = 0, viewH = 0, dpr = 1;
+  let sceneFBO = null, bloomFBO_A = null, bloomFBO_B = null, viewW = 0, viewH = 0, dpr = 1, lastPw = 0, lastPh = 0;
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     viewW = window.innerWidth;
     viewH = window.innerHeight;
-    finaleBgCanvas.width = viewW;
-    finaleBgCanvas.height = viewH;
     const pw = Math.max(2, Math.floor(viewW * dpr));
     const ph = Math.max(2, Math.floor(viewH * dpr));
+    if (pw === lastPw && ph === lastPh && sceneFBO) return;
+    lastPw = pw;
+    lastPh = ph;
+    finaleBgCanvas.width = viewW;
+    finaleBgCanvas.height = viewH;
     canvas.width = pw;
     canvas.height = ph;
 
@@ -964,34 +968,91 @@ function sculptPetal(u, v, layer, openT) {
   }
 
   // Salaam-E-Ishq audio clip
-  let audioCompleted = false;
-  let songClock = 0;
-  let customAudioEl = new Audio(window.ROSE_AUDIO_DATA_URL || "salaam_clip.mp3");
-  customAudioEl.loop = false;
-  customAudioEl.preload = "auto";
-  customAudioEl.addEventListener("ended", () => {
-    audioCompleted = true;
-    songClock = DURATION_SEC;
-  });
-
-  function tryStartAudioFromClock() {
-    if (!customAudioEl || audioCompleted) return;
-    if (customAudioEl.paused && songClock < DURATION_SEC - 0.15) {
-      if (Number.isFinite(customAudioEl.duration)) {
-        customAudioEl.currentTime = Math.min(customAudioEl.duration, songClock);
-      }
-      customAudioEl.play().catch(() => {});
+  function resolveAudioSrc() {
+    const raw = window.ROSE_AUDIO_DATA_URL;
+    if (!raw || typeof raw !== "string") return "salaam_clip.mp3";
+    if (!raw.startsWith("data:")) return raw;
+    try {
+      const comma = raw.indexOf(",");
+      const bin = atob(raw.slice(comma + 1));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
+    } catch (_) {
+      return raw;
     }
   }
 
-  tryStartAudioFromClock();
-  const unlockOnce = () => {
+  let audioCompleted = false;
+  let audioUnlocked = false;
+  let audioStartPending = false;
+  let songClock = 0;
+  const customAudioEl = new Audio(resolveAudioSrc());
+  customAudioEl.loop = false;
+  customAudioEl.preload = "auto";
+  customAudioEl.playsInline = true;
+  customAudioEl.setAttribute("playsinline", "");
+  customAudioEl.addEventListener("ended", () => {
+    audioCompleted = true;
+    songClock = DURATION_SEC;
+    if (audioHint) audioHint.classList.add("hidden");
+  });
+
+  function syncAudioHint(playing) {
+    if (!audioHint) return;
+    audioHint.classList.toggle("hidden", playing || audioCompleted);
+  }
+
+  function tryStartAudioFromClock() {
+    if (!customAudioEl || audioCompleted || audioStartPending) return;
+    if (!customAudioEl.paused && !customAudioEl.ended) {
+      audioUnlocked = true;
+      syncAudioHint(true);
+      return;
+    }
+    if (songClock >= DURATION_SEC - 0.15) {
+      syncAudioHint(false);
+      return;
+    }
+    audioStartPending = true;
+    const targetTime = songClock > 0.35 ? songClock : 0;
+    if (targetTime > 0 && customAudioEl.readyState >= 1 && Number.isFinite(customAudioEl.duration)) {
+      try {
+        customAudioEl.currentTime = Math.min(customAudioEl.duration - 0.05, targetTime);
+      } catch (_) {}
+    }
+    const playPromise = customAudioEl.play();
+    if (playPromise && typeof playPromise.then === "function") {
+      playPromise.then(() => {
+        audioStartPending = false;
+        audioUnlocked = true;
+        if (targetTime > 0 && Number.isFinite(customAudioEl.duration) && Math.abs(customAudioEl.currentTime - targetTime) > 0.5) {
+          try {
+            customAudioEl.currentTime = Math.min(customAudioEl.duration - 0.05, targetTime);
+          } catch (_) {}
+        }
+        syncAudioHint(true);
+      }).catch(() => {
+        audioStartPending = false;
+        syncAudioHint(false);
+      });
+    } else {
+      audioStartPending = false;
+      audioUnlocked = !customAudioEl.paused;
+      syncAudioHint(audioUnlocked);
+    }
+  }
+
+  const gestureEvents = ["touchstart", "touchend", "pointerdown", "click", "keydown"];
+  function onUserGesture() {
+    if (audioUnlocked && customAudioEl && !customAudioEl.paused) {
+      gestureEvents.forEach((evt) => window.removeEventListener(evt, onUserGesture, true));
+      return;
+    }
     tryStartAudioFromClock();
-    window.removeEventListener("pointerdown", unlockOnce);
-    window.removeEventListener("keydown", unlockOnce);
-  };
-  window.addEventListener("pointerdown", unlockOnce, { passive: true });
-  window.addEventListener("keydown", unlockOnce, { passive: true });
+  }
+  gestureEvents.forEach((evt) => window.addEventListener(evt, onUserGesture, { capture: true, passive: true }));
+  tryStartAudioFromClock();
 
   replayBtn.addEventListener("click", () => {
     progress = 0;
@@ -1004,8 +1065,8 @@ function sculptPetal(u, v, layer, openT) {
       lyricEls[i].classList.add("next");
     }
     if (customAudioEl) {
-      customAudioEl.currentTime = 0;
-      customAudioEl.play().catch(() => {});
+      try { customAudioEl.currentTime = 0; } catch (_) {}
+      tryStartAudioFromClock();
     }
   });
 
@@ -1014,11 +1075,11 @@ function sculptPetal(u, v, layer, openT) {
     songClock = progress * DURATION_SEC;
     if (progress < 0.86) endZoomClock = 0;
     audioCompleted = songClock >= DURATION_SEC - 0.05;
-    if (customAudioEl && Number.isFinite(customAudioEl.duration)) {
-      customAudioEl.currentTime = Math.min(customAudioEl.duration, songClock);
-      if (!audioCompleted && customAudioEl.paused) {
-        customAudioEl.play().catch(() => {});
+    if (customAudioEl) {
+      if (Number.isFinite(customAudioEl.duration)) {
+        try { customAudioEl.currentTime = Math.min(customAudioEl.duration - 0.05, songClock); } catch (_) {}
       }
+      if (!audioCompleted && customAudioEl.paused) tryStartAudioFromClock();
     }
   });
 
@@ -1058,26 +1119,103 @@ function sculptPetal(u, v, layer, openT) {
     });
   });
 
+  const activePointers = new Map();
+  let pinchDist = 0;
+  function getPinchDist() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
   canvas.addEventListener("pointerdown", (e) => {
     if (e.target !== canvas) return;
-    dragging = true;
-    lastPx = e.clientX;
-    lastPy = e.clientY;
-  });
-  window.addEventListener("pointermove", (e) => {
-    pointerX = e.clientX;
-    pointerY = e.clientY;
-    pointerActive = e.target === canvas;
-    if (dragging) {
-      yaw -= (e.clientX - lastPx) * 0.008;
-      pitch = clamp(pitch + (e.clientY - lastPy) * 0.006, 0.06, 1.35);
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+    dragging = activePointers.size > 0;
+    if (activePointers.size === 1) {
       lastPx = e.clientX;
       lastPy = e.clientY;
+    } else if (activePointers.size >= 2) {
+      pinchDist = getPinchDist();
+    }
+    if (e.pointerType !== "mouse") {
+      pointerActive = false;
+      if (lastHoverPetal !== -1) {
+        lastHoverPetal = -1;
+        hoverPill.style.opacity = "0";
+      }
+    }
+  }, { passive: false });
+
+  function handlePointerMove(e) {
+    pointerX = e.clientX;
+    pointerY = e.clientY;
+    pointerActive = e.pointerType === "mouse" && e.target === canvas;
+    if (!activePointers.has(e.pointerId)) return;
+    if (e.pointerType !== "mouse") e.preventDefault();
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+    if (activePointers.size === 1) {
+      const dx = e.clientX - lastPx;
+      const dy = e.clientY - lastPy;
+      if (Math.abs(dx) < 220 && Math.abs(dy) < 220) {
+        yaw -= dx * 0.008;
+        pitch = clamp(pitch + dy * 0.006, 0.06, 1.35);
+      }
+      lastPx = e.clientX;
+      lastPy = e.clientY;
+    } else if (activePointers.size >= 2) {
+      const nextDist = getPinchDist();
+      if (pinchDist > 8 && nextDist > 8) {
+        manualZoom = clamp(manualZoom * (nextDist / pinchDist), 0.55, 2.5);
+      }
+      pinchDist = nextDist;
+    }
+  }
+  canvas.addEventListener("pointermove", handlePointerMove, { passive: false });
+  window.addEventListener("pointermove", handlePointerMove, { passive: false });
+
+  function endPointer(e) {
+    if (!activePointers.has(e.pointerId) && !dragging) return;
+    activePointers.delete(e.pointerId);
+    try {
+      if (canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    } catch (_) {}
+    if (activePointers.size === 1) {
+      const remaining = Array.from(activePointers.values())[0];
+      lastPx = remaining.x;
+      lastPy = remaining.y;
+      pinchDist = 0;
+      dragging = true;
+    } else if (activePointers.size === 0) {
+      dragging = false;
+      pinchDist = 0;
+    }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("lostpointercapture", endPointer);
+  window.addEventListener("pointerup", endPointer);
+  window.addEventListener("pointercancel", endPointer);
+  window.addEventListener("blur", () => {
+    activePointers.clear();
+    dragging = false;
+    pinchDist = 0;
+  });
+  canvas.addEventListener("pointerleave", () => {
+    pointerActive = false;
+    if (lastHoverPetal !== -1) {
+      lastHoverPetal = -1;
+      hoverPill.style.opacity = "0";
     }
   });
-  window.addEventListener("pointerup", () => { dragging = false; });
-  canvas.addEventListener("pointerleave", () => { pointerActive = false; if (lastHoverPetal !== -1) { lastHoverPetal = -1; hoverPill.style.opacity = "0"; } });
-  canvas.addEventListener("wheel", (e) => { e.preventDefault(); manualZoom = clamp(manualZoom - e.deltaY * 0.001, 0.55, 2.5); }, { passive: false });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    manualZoom = clamp(manualZoom - e.deltaY * 0.001, 0.55, 2.5);
+  }, { passive: false });
 
   const projMat = M4.create(), viewMat = M4.create(), vpMat = M4.create();
   function projectToScreen(x, y, z) {

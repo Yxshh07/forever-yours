@@ -21,10 +21,13 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background: #000000;
   color: var(--text);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -122,6 +125,10 @@ body {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   cursor: grab;
 }
 
@@ -143,6 +150,30 @@ body {
   color: rgba(255, 234, 246, 0.86);
   text-shadow: 0 2px 16px rgba(var(--accent-rgb), 0.38), 0 0 28px rgba(var(--accent-rgb), 0.2);
   white-space: nowrap;
+}
+
+.audio-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 24;
+  pointer-events: none;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(12, 8, 22, 0.78);
+  border: 1px solid rgba(255, 160, 210, 0.35);
+  color: rgba(255, 234, 246, 0.9);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  backdrop-filter: blur(10px);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+  white-space: nowrap;
+}
+
+.audio-hint.hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(6px);
 }
 
 .hover-pill {
@@ -250,6 +281,8 @@ body {
   line-height: 1.55;
   color: #e2e8f0;
   overflow: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
   white-space: pre;
 }
 
@@ -258,6 +291,7 @@ body {
   right: 20px;
   bottom: 20px;
   z-index: 35;
+  touch-action: auto;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -368,6 +402,7 @@ body {
 .slider-group input[type="range"] {
   flex: 1;
   accent-color: var(--accent);
+  touch-action: pan-x;
   cursor: pointer;
 }
 
