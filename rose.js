@@ -701,15 +701,16 @@ function sculptPetal(u, v, layer, openT) {
 
     PETALS.push({
       index: i, layer, phi: i * GOLDEN_ANGLE, seed: i * 1.91, texIdx: i % PETAL_TEX_VARIANTS,
-      rBase: lerp(0.026, 0.185, Math.pow(layer, 1.06)),
-      yBase: lerp(0.11, -0.08, Math.pow(layer, 0.94)),
-      arcLen: lerp(0.90, 1.42, Math.pow(layer, 0.64)),
-      halfArc: lerp(1.06, 0.79, Math.pow(layer, 0.65)),
-      budTilt: lerp(0.02, 0.23, Math.pow(layer, 1.08)),
-      openTilt: lerp(0.24, 1.54, Math.pow(layer, 1.06)),
-      reflexAmt: lerp(0.04, 0.82, Math.pow(layer, 1.24)),
-      bloomStart: 0.16 + (1 - layer) * 0.36,
-      bloomEnd: 0.78 + (1 - layer) * 0.18,
+      rBase: lerp(0.024, 0.135, Math.pow(layer, 1.05)),
+      yBase: lerp(0.075, -0.035, Math.pow(layer, 0.95)),
+      budLen: lerp(0.96, 0.88, Math.pow(layer, 0.85)),
+      openLen: lerp(0.92, 1.44, Math.pow(layer, 0.64)),
+      halfArc: lerp(1.16, 0.82, Math.pow(layer, 0.65)),
+      budTilt: lerp(0.01, 0.06, Math.pow(layer, 1.15)),
+      openTilt: lerp(0.24, 1.56, Math.pow(layer, 1.06)),
+      reflexAmt: lerp(0.04, 0.84, Math.pow(layer, 1.24)),
+      bloomStart: 0.18 + (1 - layer) * 0.36,
+      bloomEnd: 0.76 + (1 - layer) * 0.20,
       posArr: new Float32Array(vertCount * 3), normArr: new Float32Array(vertCount * 3),
       posBuf: gl.createBuffer(), normBuf: gl.createBuffer(), uvBuf,
       centerX: 0, centerY: 0, centerZ: 0, distSq: 0, hitX: 0, hitY: 0, hitR: 0, opacity: 0, lastOpenT: -1, openT: 0
@@ -722,20 +723,20 @@ function sculptPetal(u, v, layer, openT) {
   function updatePetalGeometry(p, openT) {
     const cosPhi = Math.cos(p.phi), sinPhi = Math.sin(p.phi), pos = p.posArr, norm = p.normArr;
     const baseOpen = easeInOutSine(openT);
-    const rimSoft = smoothstep(0.0, 0.72, openT);
+    const rimSoft = smoothstep(0.0, 0.70, openT);
     const tipRoll = Math.pow(baseOpen, 1.28);
     const tilt = lerp(p.budTilt, p.openTilt, baseOpen);
-    const ds = p.arcLen / P_ROWS;
+    const ds = lerp(p.budLen, p.openLen, baseOpen) / P_ROWS;
     let rCur = p.rBase, yCur = p.yBase;
     _spineR[0] = rCur;
     _spineY[0] = yCur;
     for (let r = 1; r <= P_ROWS; r++) {
       const vMid = (r - 0.5) / P_ROWS;
-      const baseBow = (0.36 - vMid * 0.46) * (0.28 + 0.38 * p.layer) * (1.0 - baseOpen * 0.60);
+      const baseBow = (0.48 - vMid * 0.84) * (0.28 + 0.34 * p.layer) * (1.0 - baseOpen * 0.72);
       const openSweep = Math.pow(vMid, 0.68) * tilt;
-      const budCup = -(1.0 - rimSoft) * Math.pow(Math.max(0, (vMid - 0.52) / 0.48), 1.45) * 0.24 * (1.0 - p.layer * 0.62);
-      const reflexCurl = Math.pow(Math.max(0, (vMid - 0.56) / 0.44), 1.75) * p.reflexAmt * (0.18 * rimSoft + 0.82 * tipRoll);
-      const ang = 0.04 + p.layer * 0.19 + baseBow + openSweep + budCup + reflexCurl;
+      const budCup = -(1.0 - rimSoft) * Math.pow(Math.max(0, (vMid - 0.44) / 0.56), 1.35) * (0.14 + p.layer * 0.14);
+      const reflexCurl = Math.pow(Math.max(0, (vMid - 0.56) / 0.44), 1.75) * p.reflexAmt * (0.14 * rimSoft + 0.86 * tipRoll);
+      const ang = 0.04 + p.layer * 0.16 + baseBow + openSweep + budCup + reflexCurl;
       rCur += Math.sin(ang) * ds;
       yCur += Math.cos(ang) * ds;
       _spineR[r] = rCur;
@@ -750,15 +751,15 @@ function sculptPetal(u, v, layer, openT) {
       const wProfile = Math.max(0.06, (0.14 + 0.86 * claw) * tipRound);
       const rSpine = _spineR[r], ySpine = _spineY[r];
       const cleft = p.layer > 0.3 ? Math.pow(v, 4.5) * 0.022 * p.layer : 0;
-      const spiralTwist = (1 - p.layer) * v * 0.35;
+      const spiralTwist = (1 - p.layer) * v * (0.48 - baseOpen * 0.14);
       for (let c = 0; c <= P_COLS; c++) {
         const u = (c / P_COLS) * 2 - 1;
         const theta = p.phi + u * p.halfArc * wProfile + spiralTwist;
-        const shellBelly = (1 - u * u) * lerp(0.005, 0.018, p.layer) * Math.sin(v * Math.PI) * (0.60 + 0.40 * baseOpen);
+        const shellBelly = (1 - u * u) * lerp(0.004, 0.015, p.layer) * Math.sin(v * Math.PI) * (0.55 + 0.45 * baseOpen);
         const cornerReflex = Math.pow(Math.abs(u), 2.2) * Math.pow(Math.max(0, (v - 0.56) / 0.44), 1.6) * p.reflexAmt * baseOpen * 0.055;
-        const centerArch = Math.exp(-u * u * 7.0) * Math.pow(v, 2.2) * 0.012 - Math.exp(-u * u * 16.0) * cleft;
+        const centerArch = Math.exp(-u * u * 7.0) * Math.pow(v, 2.2) * 0.010 - Math.exp(-u * u * 16.0) * cleft;
         const silkWave = Math.sin(u * 4.2 + p.seed) * 0.004 * Math.pow(Math.max(0, (v - 0.68) / 0.32), 1.5) * (0.35 + 0.65 * baseOpen);
-        const rad = Math.max(0.018, rSpine + shellBelly + cornerReflex);
+        const rad = Math.max(0.016, rSpine + shellBelly + cornerReflex);
         const wx = Math.cos(theta) * rad, wz = Math.sin(theta) * rad, wy = ySpine + silkWave - cornerReflex * 0.42 + centerArch;
         pos[idx] = wx; pos[idx + 1] = wy; pos[idx + 2] = wz; idx += 3;
         if (r === 16 && c === 13) { sumX = wx; sumY = wy; sumZ = wz; }
@@ -782,15 +783,16 @@ function sculptPetal(u, v, layer, openT) {
   }
 
   function stemCurveAt(v, growT) {
-    const bottomY = lerp(0.02, -3.5, growT);
-    return { x: Math.sin(v * Math.PI * 1.25) * 0.14 * growT, y: lerp(0.05, bottomY, v), z: Math.cos(v * Math.PI * 0.9) * 0.06 * growT - 0.06 * growT };
+    const bottomY = lerp(-0.32, -3.5, growT);
+    return { x: Math.sin(v * Math.PI * 1.25) * 0.14 * growT, y: lerp(0.01, bottomY, v), z: Math.cos(v * Math.PI * 0.9) * 0.06 * growT - 0.06 * growT };
   }
 
   function createStemMesh(growT) {
-    const segsY = 34, segsR = 12, pos = [], norm = [], uvs = [], idx = [];
+    const segsY = 48, segsR = 12, pos = [], norm = [], uvs = [], idx = [];
     for (let i = 0; i <= segsY; i++) {
-      const v = i / segsY, pt = stemCurveAt(v, growT), rec = Math.exp(-v * v * 240.0) * 0.065, nb = Math.sin(v * Math.PI * 4.5);
-      const rad = lerp(0.048, 0.032, v) + rec + (nb > 0.92 ? (nb - 0.92) * 0.08 : 0);
+      const v = Math.pow(i / segsY, 1.45), pt = stemCurveAt(v, growT), yDrop = Math.max(0, 0.01 - pt.y), nb = Math.sin(v * Math.PI * 4.5);
+      const hipBulge = Math.exp(-Math.pow((yDrop - 0.075) / 0.062, 2)) * 0.110;
+      const rad = lerp(0.046, 0.032, v) + hipBulge + (nb > 0.92 ? (nb - 0.92) * 0.08 : 0);
       for (let j = 0; j <= segsR; j++) {
         const a = (j / segsR) * Math.PI * 2, nx = Math.cos(a), nz = Math.sin(a);
         pos.push(pt.x + nx * rad, pt.y, pt.z + nz * rad); norm.push(nx, 0, nz); uvs.push(j / segsR, v);
@@ -840,7 +842,7 @@ function sculptPetal(u, v, layer, openT) {
     for (let s = 0; s < 5; s++) {
       const ang = (s / 5) * Math.PI * 2 + 0.3, cosA = Math.cos(ang), sinA = Math.sin(ang);
       for (let r = 0; r <= 7; r++) {
-        const v = r / 7, rad = 0.055 + v * lerp(0.32, 0.58, openT), y = -0.095 - v * lerp(0.06, 0.36, openT) + Math.sin(v * Math.PI * 0.72) * lerp(0.07, 0.03, openT), w = Math.sin(Math.pow(v, 0.58) * Math.PI) * 0.115 * (1.0 - 0.35 * v);
+        const v = r / 7, rad = 0.125 + v * lerp(0.24, 0.48, openT), y = -0.055 - v * lerp(0.05, 0.34, openT) + Math.sin(v * Math.PI * 0.72) * lerp(0.055, 0.02, openT), w = Math.sin(Math.pow(v, 0.58) * Math.PI) * 0.115 * (1.0 - 0.35 * v);
         for (let c = 0; c <= 4; c++) { const u = (c / 4) * 2 - 1; pos.push(cosA * rad - sinA * u * w, y, sinA * rad + cosA * u * w); norm.push(cosA * 0.4, 0.85, sinA * 0.4); uvs.push(u, v); }
       }
       for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) { const a = bv + r * 5 + c, b = a + 1, d = a + 5, e = d + 1; idx.push(a, b, d, b, e, d); }
@@ -1407,12 +1409,13 @@ function sculptPetal(u, v, layer, openT) {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-    const stemGrow = easeOutCubic(smoothstep(0.06, 0.44, progress));
-    if (stemGrow > 0.02) {
+    const stemFade = smoothstep(0.0, 0.12, progress);
+    const stemGrow = easeOutCubic(smoothstep(0.0, 0.38, progress));
+    if (stemFade > 0.01) {
       const stemDirty = Math.abs(stemGrow - stemMeshBuf.key) > 0.001;
       if (stemDirty) { stemMeshBuf.key = stemGrow; thornsMeshBuf.key = stemGrow; }
-      uploadAndDrawBotany(stemMeshBuf, stemDirty ? createStemMesh(stemGrow) : null, vpMat, camPos, pal.stemGlow, pal.stemCore, 0.0, 1.0);
-      uploadAndDrawBotany(thornsMeshBuf, stemDirty ? createThornsMesh(stemGrow) : null, vpMat, camPos, pal.stemGlow, pal.stemCore, 2.0, 1.0);
+      uploadAndDrawBotany(stemMeshBuf, stemDirty ? createStemMesh(stemGrow) : null, vpMat, camPos, pal.stemGlow, pal.stemCore, 0.0, stemFade);
+      uploadAndDrawBotany(thornsMeshBuf, stemDirty ? createThornsMesh(stemGrow) : null, vpMat, camPos, pal.stemGlow, pal.stemCore, 2.0, stemFade);
       const leafSpecs = [
         { v: 0.24, yaw: 0.18, pitch: 0.24, len: 0.96, w: 0.36, t0: 0.18 },
         { v: 0.32, yaw: Math.PI - 0.22, pitch: 0.26, len: 0.92, w: 0.34, t0: 0.22 },
@@ -1428,9 +1431,9 @@ function sculptPetal(u, v, layer, openT) {
         uploadAndDrawBotany(leafMeshBufs[li], lDirty ? buildLeafMesh(lf.v, stemGrow, lf.yaw, lf.pitch, lf.len, lf.w, lVis) : null, vpMat, camPos, pal.stemGlow, pal.stemCore, 1.0, lVis);
       }
     }
-    const calyxVis = smoothstep(0.03, 0.24, progress);
-    if (calyxVis > 0.02) {
-      const cOpen = smoothstep(0.24, 0.85, progress);
+    const calyxVis = smoothstep(0.0, 0.14, progress);
+    if (calyxVis > 0.01) {
+      const cOpen = smoothstep(0.22, 0.85, progress);
       const cDirty = Math.abs(cOpen - calyxMeshBuf.key) > 0.001;
       if (cDirty) calyxMeshBuf.key = cOpen;
       uploadAndDrawBotany(calyxMeshBuf, cDirty ? buildCalyxMesh(cOpen) : null, vpMat, camPos, pal.stemGlow, pal.stemCore, 2.0, calyxVis);
@@ -1451,7 +1454,7 @@ function sculptPetal(u, v, layer, openT) {
 
     for (let i = 0; i < PETALS.length; i++) {
       const p = PETALS[i];
-      p.opacity = smoothstep(0.02, 0.22, progress);
+      p.opacity = smoothstep(0.0, 0.12, progress);
       if (p.opacity <= 0.01) continue;
       const openT = clamp((progress - p.bloomStart) / (p.bloomEnd - p.bloomStart), 0, 1);
       p.openT = openT;
