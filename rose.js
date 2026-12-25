@@ -162,7 +162,7 @@ function sculptPetal(u, v, layer, openT) {
   const codeBtn = document.getElementById("codeBtn");
   const closeCodeBtn = document.getElementById("closeCodeBtn");
   const openingVeil = document.getElementById("openingVeil");
-  const startPrompt = document.getElementById("startPrompt");
+  const startGate = document.getElementById("startGate");
   const audioHint = document.getElementById("audioHint");
   const lyricsBackdrop = document.getElementById("lyricsBackdrop");
   const finaleBgCanvas = document.getElementById("finaleBgCanvas");
@@ -1022,10 +1022,12 @@ function sculptPetal(u, v, layer, openT) {
     }
   }
 
+  const PAUSED_FIRST_FRAME = 0.22;
   let audioCompleted = false;
   let audioUnlocked = false;
-  let audioStartPending = false;
+  let blockedAtStart = false;
   let experienceStarted = false;
+  let startOffsetProgress = 0;
   let songClock = 0;
   const customAudioEl = new Audio(resolveAudioSrc());
   customAudioEl.loop = false;
@@ -1039,14 +1041,19 @@ function sculptPetal(u, v, layer, openT) {
   });
 
   function setWaitingState(waiting) {
-    if (openingVeil) openingVeil.classList.toggle("waiting", waiting);
-    if (startPrompt) startPrompt.classList.toggle("hidden", !waiting);
+    if (startGate) startGate.classList.toggle("waiting", waiting);
+    if (audioHint) {
+      audioHint.textContent = waiting ? "Tap anywhere to start" : "Tap anywhere for music";
+      if (waiting) audioHint.classList.remove("hidden");
+    }
   }
 
-  function beginExperienceSync() {
+  function beginExperienceSync(fromPausedBud) {
     if (!experienceStarted) {
       experienceStarted = true;
-      progress = 0;
+      blockedAtStart = false;
+      startOffsetProgress = fromPausedBud ? PAUSED_FIRST_FRAME : 0;
+      progress = startOffsetProgress;
       songClock = 0;
       endZoomClock = 0;
       lastActiveLyric = -1;
@@ -1057,14 +1064,18 @@ function sculptPetal(u, v, layer, openT) {
 
   function syncAudioHint(playing) {
     if (!audioHint) return;
+    if (!experienceStarted && blockedAtStart) {
+      audioHint.classList.remove("hidden");
+      return;
+    }
     audioHint.classList.toggle("hidden", !experienceStarted || playing || audioCompleted);
   }
 
   function tryStartAudioFromClock(isUserGesture, evtType) {
-    if (!customAudioEl || audioCompleted || audioStartPending) return;
+    if (!customAudioEl || audioCompleted) return;
     if (!customAudioEl.paused && !customAudioEl.ended) {
       audioUnlocked = true;
-      beginExperienceSync();
+      beginExperienceSync(blockedAtStart);
       syncAudioHint(true);
       return;
     }
@@ -1072,7 +1083,6 @@ function sculptPetal(u, v, layer, openT) {
       syncAudioHint(false);
       return;
     }
-    audioStartPending = true;
     const targetTime = experienceStarted && songClock > 0.35 ? songClock : 0;
     if (customAudioEl.readyState >= 1 && Number.isFinite(customAudioEl.duration)) {
       try {
@@ -1082,9 +1092,8 @@ function sculptPetal(u, v, layer, openT) {
     const playPromise = customAudioEl.play();
     if (playPromise && typeof playPromise.then === "function") {
       playPromise.then(() => {
-        audioStartPending = false;
         audioUnlocked = true;
-        beginExperienceSync();
+        beginExperienceSync(blockedAtStart);
         if (targetTime > 0 && Number.isFinite(customAudioEl.duration) && Math.abs(customAudioEl.currentTime - targetTime) > 0.5) {
           try {
             customAudioEl.currentTime = Math.min(customAudioEl.duration - 0.05, targetTime);
@@ -1092,12 +1101,14 @@ function sculptPetal(u, v, layer, openT) {
         }
         syncAudioHint(true);
       }).catch(() => {
-        audioStartPending = false;
         if (!experienceStarted) {
           if (isUserGesture && (evtType === "click" || evtType === "keydown")) {
-            beginExperienceSync();
+            beginExperienceSync(blockedAtStart);
             syncAudioHint(false);
           } else if (!isUserGesture) {
+            blockedAtStart = true;
+            progress = PAUSED_FIRST_FRAME;
+            progressSlider.value = String(Math.round(progress * 1000));
             setWaitingState(true);
           }
         } else {
@@ -1105,10 +1116,14 @@ function sculptPetal(u, v, layer, openT) {
         }
       });
     } else {
-      audioStartPending = false;
       audioUnlocked = !customAudioEl.paused;
-      if (audioUnlocked || isUserGesture) beginExperienceSync();
-      else setWaitingState(true);
+      if (audioUnlocked || isUserGesture) beginExperienceSync(blockedAtStart);
+      else {
+        blockedAtStart = true;
+        progress = PAUSED_FIRST_FRAME;
+        progressSlider.value = String(Math.round(progress * 1000));
+        setWaitingState(true);
+      }
       syncAudioHint(audioUnlocked);
     }
   }
@@ -1126,6 +1141,8 @@ function sculptPetal(u, v, layer, openT) {
 
   replayBtn.addEventListener("click", () => {
     experienceStarted = true;
+    blockedAtStart = false;
+    startOffsetProgress = 0;
     setWaitingState(false);
     progress = 0;
     songClock = 0;
@@ -1144,6 +1161,8 @@ function sculptPetal(u, v, layer, openT) {
 
   progressSlider.addEventListener("input", () => {
     experienceStarted = true;
+    blockedAtStart = false;
+    startOffsetProgress = 0;
     setWaitingState(false);
     progress = Number(progressSlider.value) / 1000;
     songClock = progress * DURATION_SEC;
@@ -1316,6 +1335,13 @@ function sculptPetal(u, v, layer, openT) {
   function updateLyrics(dt) {
     if (!experienceStarted) {
       songClock = 0;
+      if (lastActiveLyric !== -1) {
+        lastActiveLyric = -1;
+        for (let i = 0; i < lyricEls.length; i++) {
+          lyricEls[i].classList.remove("active", "past");
+          lyricEls[i].classList.add("next");
+        }
+      }
       return;
     }
     const songPlaying = !!(customAudioEl && !customAudioEl.paused);
@@ -1325,7 +1351,7 @@ function sculptPetal(u, v, layer, openT) {
       songClock = Math.min(DURATION_SEC, songClock + dt);
     }
 
-    const songEnded = audioCompleted || (!songPlaying && progress >= 1);
+    const songEnded = audioCompleted || (!songPlaying && songClock >= DURATION_SEC - 0.05);
     lyricsBackdrop.classList.toggle("ended", songEnded);
     renderFinaleBackground(dt, songEnded, clockTime, PALETTES[paletteKey]);
 
@@ -1334,7 +1360,7 @@ function sculptPetal(u, v, layer, openT) {
       return;
     }
 
-    const t = progress < 1 ? progress * DURATION_SEC : songClock;
+    const t = songClock;
     let activeIdx = -1;
     for (let i = 0; i < SONG_LYRICS.length; i++) {
       if (t >= SONG_LYRICS[i].start && t < SONG_LYRICS[i].end) {
@@ -1355,10 +1381,15 @@ function sculptPetal(u, v, layer, openT) {
   function render(nowMs) {
     const dt = Math.min((nowMs - lastFrameMs) / 1000, 0.05);
     lastFrameMs = nowMs;
-    clockTime += dt;
+    if (experienceStarted) clockTime += dt;
+
+    updateLyrics(dt);
 
     if (experienceStarted && progress < 1) {
-      progress = Math.min(1, progress + dt / DURATION_SEC);
+      const targetProg = startOffsetProgress > 0
+        ? lerp(startOffsetProgress, 1.0, clamp(songClock / DURATION_SEC, 0, 1))
+        : clamp(songClock / DURATION_SEC, 0, 1);
+      progress = targetProg;
       progressSlider.value = String(Math.round(progress * 1000));
     }
     if (!dragging) {
@@ -1371,11 +1402,11 @@ function sculptPetal(u, v, layer, openT) {
       }
     }
 
-    updateLyrics(dt);
-
-    const tSec = progress * DURATION_SEC;
+    const tSec = songClock;
     if (openingVeil) {
-      const veilAlpha = experienceStarted ? 1.0 - smoothstep(0.08, 1.15, tSec) : 1.0;
+      let veilAlpha = 1.0;
+      if (blockedAtStart && !experienceStarted) veilAlpha = 0.0;
+      else if (experienceStarted) veilAlpha = startOffsetProgress > 0 ? 0.0 : 1.0 - smoothstep(0.08, 1.15, tSec);
       openingVeil.style.opacity = veilAlpha.toFixed(3);
     }
 
@@ -1487,7 +1518,7 @@ function sculptPetal(u, v, layer, openT) {
       gl.bindTexture(gl.TEXTURE_2D, petalTextures[p.texIdx].tex);
       gl.uniform1f(uLayerLoc, p.layer);
       gl.uniform1f(uOpLoc, p.opacity);
-      gl.uniform1f(uBreathLoc, p.openT);
+      gl.uniform1f(uBreathLoc, experienceStarted ? p.openT : 0.0);
 
       gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf); gl.enableVertexAttribArray(locPPos); gl.vertexAttribPointer(locPPos, 3, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf); gl.enableVertexAttribArray(locPNorm); gl.vertexAttribPointer(locPNorm, 3, gl.FLOAT, false, 0, 0);
