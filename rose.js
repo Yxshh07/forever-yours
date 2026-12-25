@@ -722,7 +722,7 @@ function sculptPetal(u, v, layer, openT) {
       for (let c = 0; c <= P_COLS; c++) {
         const u = (c / P_COLS) * 2 - 1, theta = p.phi + u * p.halfArc * wProfile + (1 - p.layer) * v * 0.52;
         const shellBelly = (1 - u * u) * lerp(0.020, 0.052, p.layer) * Math.sin(v * Math.PI);
-        const cornerReflex = Math.pow(Math.abs(u), 2.4) * Math.pow(Math.max(0, (v - 0.62) / 0.38), 1.6) * flare * p.reflex * 0.065;
+        const cornerReflex = Math.pow(Math.abs(u), 2.4) * Math.pow(Math.max(0, (v - 0.62) / 0.38), 1.6) * flare * p.reflex * 0.035;
         const centerFold = Math.exp(-u * u * 8.0) * Math.pow(v, 2.4) * 0.025;
         const rimWave = Math.sin(u * 3.4 + p.seed) * 0.008 * Math.pow(Math.max(0, (v - 0.74) / 0.26), 1.6) * openT;
         const rad = Math.max(minRad, rSpine + shellBelly + cornerReflex);
