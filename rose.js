@@ -395,9 +395,9 @@ function sculptPetal(u, v, layer, openT) {
         + diamondCol * (sparkleStar * 2.10 + silkShine * 0.26 + edgeSheen * 0.50);
 
       vec3 finalCol = mix(surfaceCol, glyphColor, finalGlyph * 0.96);
-      float edgeAA = smoothstep(0.0, 0.020, edgeDist);
-      float bottomTranslucency = mix(0.56, 0.99, smoothstep(0.02, 0.46, v));
-      float finalAlpha = clamp((bottomTranslucency + fresnel * 0.14 + finalGlyph * 0.20) * uOpacity * edgeAA, 0.0, 0.99);
+      float baseDepthFade = mix(0.90, 1.0, smoothstep(0.02, 0.38, v));
+      float finalAlpha = clamp((baseDepthFade + fresnel * 0.08 + finalGlyph * 0.10) * uOpacity, 0.0, 1.0);
+      if (finalAlpha < 0.02) discard;
 
       gl_FragColor = vec4(finalCol, finalAlpha);
     }
@@ -680,7 +680,7 @@ function sculptPetal(u, v, layer, openT) {
 
   const NUM_PETALS = 40, PETALS = [], vertCount = P_STRIDE * P_STRIDE;
   for (let i = 0; i < NUM_PETALS; i++) {
-    const layer = i / (NUM_PETALS - 1), isCore = i < 7, isInner = i >= 7 && i < 16, isMid = i >= 16 && i < 28;
+    const layer = i / (NUM_PETALS - 1);
     const uvBuf = gl.createBuffer(), uvs = new Float32Array(vertCount * 2);
     let ptr = 0;
     for (let r = 0; r <= P_ROWS; r++) for (let c = 0; c <= P_COLS; c++) {
@@ -692,16 +692,16 @@ function sculptPetal(u, v, layer, openT) {
 
     PETALS.push({
       index: i, layer, phi: i * GOLDEN_ANGLE, seed: i * 1.91, texIdx: i % PETAL_TEX_VARIANTS,
-      rBase: lerp(0.018, 0.168, Math.pow(layer, 1.05)),
-      yBase: lerp(0.11, -0.06, Math.pow(layer, 0.90)),
-      height: isCore ? lerp(0.86, 0.94, i / 6) : lerp(0.92, 1.08, (i - 7) / (NUM_PETALS - 8)),
-      budHeight: lerp(1.04, 0.78, Math.pow(layer, 0.85)),
-      halfArc: isCore ? 1.48 : isInner ? 1.22 : isMid ? 1.02 : 0.88,
-      budFlare: lerp(0.01, 0.17, Math.pow(layer, 1.15)),
-      openFlare: isCore ? lerp(0.06, 0.22, i / 6) : isInner ? lerp(0.26, 0.50, (i - 7) / 8) : isMid ? lerp(0.56, 0.84, (i - 16) / 11) : lerp(0.90, 1.24, (i - 28) / 11),
-      reflex: isCore ? 0.06 : isInner ? 0.24 : isMid ? 0.54 : 0.84,
-      bloomStart: 0.20 + (1 - layer) * 0.34,
-      bloomEnd: 0.68 + (1 - layer) * 0.24,
+      rBase: lerp(0.020, 0.160, Math.pow(layer, 1.05)),
+      yBase: lerp(0.11, -0.055, Math.pow(layer, 0.92)),
+      height: lerp(0.84, 1.07, Math.pow(layer, 0.72)),
+      budHeight: lerp(1.00, 0.76, Math.pow(layer, 0.85)),
+      halfArc: lerp(1.40, 0.86, Math.pow(layer, 0.75)),
+      budFlare: lerp(0.015, 0.18, Math.pow(layer, 1.15)),
+      openFlare: lerp(0.07, 1.18, Math.pow(layer, 1.18)),
+      reflex: lerp(0.05, 0.78, Math.pow(layer, 1.32)),
+      bloomStart: 0.18 + (1 - layer) * 0.34,
+      bloomEnd: 0.66 + (1 - layer) * 0.24,
       posArr: new Float32Array(vertCount * 3), normArr: new Float32Array(vertCount * 3),
       posBuf: gl.createBuffer(), normBuf: gl.createBuffer(), uvBuf,
       centerX: 0, centerY: 0, centerZ: 0, distSq: 0, hitX: 0, hitY: 0, hitR: 0, opacity: 0, lastOpenT: -1, openT: 0
@@ -715,18 +715,18 @@ function sculptPetal(u, v, layer, openT) {
     for (let r = 0; r <= P_ROWS; r++) {
       const v = r / P_ROWS, wProfile = Math.max(0.08, Math.sin(Math.pow(v, 0.46) * Math.PI * 0.86));
       const bowlShape = Math.sin(v * Math.PI * 0.80), lip = Math.pow(Math.max(0, v - 0.58) / 0.42, 2.0) * flare * p.reflex;
-      const layerSep = p.layer * 0.068 * Math.sin(v * Math.PI * 0.78);
-      const rSpine = p.rBase + layerSep + bowlShape * (0.18 + flare * 0.55) + lip * 0.62;
-      const ySpine = p.yBase + Math.sin(v * Math.PI * 0.56) * curHeight - lip * 0.44;
-      const minRad = p.rBase + p.layer * 0.045 * Math.sin(v * Math.PI * 0.85);
+      const layerSep = p.layer * lerp(0.06, 0.16, Math.pow(v, 0.72));
+      const rSpine = p.rBase + layerSep + bowlShape * (0.15 + flare * 0.50) + lip * 0.54;
+      const ySpine = p.yBase + Math.sin(v * Math.PI * 0.56) * curHeight - lip * 0.42;
+      const minRad = p.rBase + p.layer * 0.085 * Math.sin(v * Math.PI * 0.82);
       for (let c = 0; c <= P_COLS; c++) {
-        const u = (c / P_COLS) * 2 - 1, theta = p.phi + u * p.halfArc * wProfile + (1 - p.layer) * v * 0.56;
-        const shellCup = (1 - u * u) * lerp(0.035, 0.125, p.layer) * Math.sin(v * Math.PI);
-        const cornerReflex = Math.pow(Math.abs(u), 2.3) * Math.pow(v, 1.6) * flare * p.reflex * 0.22;
-        const centerFold = Math.exp(-u * u * 8.0) * Math.pow(v, 2.4) * 0.04;
-        const rimWave = Math.sin(u * 3.6 + p.seed) * 0.015 * Math.pow(Math.max(0, (v - 0.70) / 0.30), 1.6) * openT;
-        const rad = Math.max(minRad, rSpine - shellCup + cornerReflex);
-        const wx = Math.cos(theta) * rad, wz = Math.sin(theta) * rad, wy = ySpine + rimWave - cornerReflex * 0.40 + centerFold;
+        const u = (c / P_COLS) * 2 - 1, theta = p.phi + u * p.halfArc * wProfile + (1 - p.layer) * v * 0.52;
+        const shellBelly = (1 - u * u) * lerp(0.020, 0.052, p.layer) * Math.sin(v * Math.PI);
+        const cornerReflex = Math.pow(Math.abs(u), 2.4) * Math.pow(Math.max(0, (v - 0.62) / 0.38), 1.6) * flare * p.reflex * 0.065;
+        const centerFold = Math.exp(-u * u * 8.0) * Math.pow(v, 2.4) * 0.025;
+        const rimWave = Math.sin(u * 3.4 + p.seed) * 0.008 * Math.pow(Math.max(0, (v - 0.74) / 0.26), 1.6) * openT;
+        const rad = Math.max(minRad, rSpine + shellBelly + cornerReflex);
+        const wx = Math.cos(theta) * rad, wz = Math.sin(theta) * rad, wy = ySpine + rimWave - cornerReflex * 0.35 + centerFold;
         pos[idx] = wx; pos[idx + 1] = wy; pos[idx + 2] = wz; idx += 3;
         if (r === 16 && c === 13) { sumX = wx; sumY = wy; sumZ = wz; }
       }
